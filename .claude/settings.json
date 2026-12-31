@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./config/app.conf)",
+      "Read(./config/*.pem)",
+      "Read(./config/*tokens.json)",
+      "Read(./config/devices.json)"
+    ]
+  }
+}
