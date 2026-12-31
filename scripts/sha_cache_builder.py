@@ -222,7 +222,11 @@ def on_message(client, userdata, msg):
                         if key.startswith("POWER"): update_device_cache(ip, state=val, channel=key.replace("POWER", "") or "1")
                     sns = data.get("StatusSNS", data)
                     if 'ENERGY' in sns and isinstance(sns['ENERGY'], dict): update_device_cache(ip, power=sns['ENERGY'].get('Power'))
-                    elif 'GS303' in sns and isinstance(sns['GS303'], dict): update_device_cache(ip, power=sns['GS303'].get('Power_cur'))
+                    # Sonde du Badezimmer (154 °C = valeur renvoyée par une sonde en défaut)
+                    si = sns.get('SI7021')
+                    if isinstance(si, dict) and si.get('Temperature') not in (None, 154):
+                        update_device_cache(ip, temperature=si['Temperature'], humidity=si.get('Humidity'))
+                    if 'GS303' in sns and isinstance(sns['GS303'], dict): update_device_cache(ip, power=sns['GS303'].get('Power_cur'))
                 except: pass
 
         # --- CAS 2 : OPENBEKEN & SHELLY GEN 1 ---

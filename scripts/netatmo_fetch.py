@@ -123,8 +123,9 @@ def fetch_data():
             weather_list.append({
                 "name": s.get('station_name', 'Salon'),
                 "type": "Indoor",
-                "temp": d.get('Temperature', 0),
-                "hum": d.get('Humidity', 0),
+                "time": d.get('time_utc'),
+                "temp": d.get('Temperature'),
+                "hum": d.get('Humidity'),
                 "co2": d.get('CO2'),
                 "pres": d.get('Pressure'),
                 "battery": s.get('battery_percent', 100)
@@ -144,8 +145,9 @@ def fetch_data():
                 weather_list.append({
                     "name": m.get('module_name', 'Module'),
                     "type": m_type,
-                    "temp": md.get('Temperature', 0),
-                    "hum": md.get('Humidity', 0),
+                    "time": md.get('time_utc'),
+                    "temp": md.get('Temperature'),
+                    "hum": md.get('Humidity'),
                     "co2": md.get('CO2'),
                     "battery": battery_pct
                 })

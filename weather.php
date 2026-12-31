@@ -27,7 +27,11 @@ $cache_file = __DIR__ . '/data/openmeteo_cache.json';
 $cache_ttl  = 900; // 15 minutes
 $cloud_raw  = false;
 
-if (!file_exists($cache_file) || (time() - filemtime($cache_file)) > $cache_ttl) {
+// Après un échec, on attend 2 minutes avant de réessayer pour ne pas ralentir chaque affichage
+$fail_file  = __DIR__ . '/data/openmeteo_fail';
+$recent_fail = file_exists($fail_file) && (time() - filemtime($fail_file)) < 120;
+
+if (!$recent_fail && (!file_exists($cache_file) || (time() - filemtime($cache_file)) > $cache_ttl)) {
     $open_meteo_url = "https://api.open-meteo.com/v1/forecast?latitude={$lat}&longitude={$lon}&current_weather=true&hourly=temperature_2m,relative_humidity_2m,weathercode&timezone=Europe%2FBerlin&forecast_days=2";
     $ctx = stream_context_create(['http' => ['timeout' => 3]]);
     $fetched_data = @file_get_contents($open_meteo_url, false, $ctx);
@@ -35,6 +39,8 @@ if (!file_exists($cache_file) || (time() - filemtime($cache_file)) > $cache_ttl)
     if ($fetched_data) {
         $cloud_raw = $fetched_data;
         @file_put_contents($cache_file, $fetched_data);
+    } else {
+        @file_put_contents($fail_file, '');
     }
 }
 
@@ -47,6 +53,18 @@ $api_data = $cloud_raw ? json_decode($cloud_raw, true) : [];
 $cloud_temp = isset($api_data['current_weather']['temperature']) ? number_format($api_data['current_weather']['temperature'], 1, '.', '') : '--';
 $cloud_wind = isset($api_data['current_weather']['windspeed']) ? round($api_data['current_weather']['windspeed'], 1) : '--';
 $cloud_code = $api_data['current_weather']['weathercode'] ?? null;
+
+if (!function_exists('format_age')) {
+    /** Âge lisible d'une mesure devenue trop ancienne, ou null si elle est récente (< 1 h) */
+    function format_age($timestamp) {
+        $age = time() - (int)$timestamp;
+        if ($age < 3600) return null;
+        return $age < 86400 ? floor($age / 3600) . ' h' : floor($age / 86400) . ' j';
+    }
+}
+$cloud_age = isset($api_data['current_weather']['time'])
+    ? format_age((new DateTime($api_data['current_weather']['time'], new DateTimeZone('Europe/Berlin')))->getTimestamp())
+    : null;
 
 $current_hour = (int)date('H');
 $cloud_hum    = isset($api_data['hourly']['relative_humidity_2m'][$current_hour]) ? $api_data['hourly']['relative_humidity_2m'][$current_hour] : '--';
@@ -89,6 +107,7 @@ if (is_array($weather_json)) {
 
         $mod['display_name'] = $name;
         $mod['sensor_label'] = 'Netatmo';
+        $mod['stale'] = format_age($mod['time'] ?? filemtime($weather_file));
         if (isset($mod['temp']) && is_numeric($mod['temp'])) {
             $mod['temp'] = (float)$mod['temp'];
         }
@@ -107,23 +126,8 @@ if (file_exists($live_cache_file)) {
 $bz_ip = "192.168.0.67";
 $bz_temp = $live_devices[$bz_ip]['temperature'] ?? null;
 $bz_hum  = $live_devices[$bz_ip]['humidity'] ?? null;
-$bz_dew  = $live_devices[$bz_ip]['dew_point'] ?? null;
 
-if ($bz_temp === null || $bz_temp == 154) {
-    $ctx = stream_context_create(['http' => ['timeout' => 1]]);
-    $tasmota_raw = @file_get_contents("http://{$bz_ip}/cm?cmnd=Status%2010", false, $ctx);
-    if ($tasmota_raw) {
-        $tasmota_data = json_decode($tasmota_raw, true);
-        $sns = $tasmota_data['StatusSNS']['SI7021'] ?? ($tasmota_data['SI7021'] ?? null);
-        if ($sns) {
-            $bz_temp = $sns['Temperature'] ?? null;
-            $bz_hum  = $sns['Humidity'] ?? null;
-            $bz_dew  = $sns['DewPoint'] ?? null;
-        }
-    }
-}
-
-if ($bz_temp !== null && $bz_temp != 154) {
+if ($bz_temp !== null) {
     $all_sensors[] = [
         'name'         => 'Badezimmer_Tasmota',
         'display_name' => 'Badezimmer',
@@ -131,7 +135,6 @@ if ($bz_temp !== null && $bz_temp != 154) {
         'type'         => 'Indoor',
         'temp'         => is_numeric($bz_temp) ? (float)$bz_temp : null,
         'hum'          => $bz_hum ?? '--',
-        'dew'          => $bz_dew,
         'battery'      => null // Alimenté par câble
     ];
 }
@@ -142,6 +145,7 @@ if (!empty($live_devices)) {
         $mqtt_name = $dev_info['mqtt_name'] ?? '';
         if (stripos($mqtt_name, 'govee_') === 0) {
             $raw_room = ucfirst(str_replace('_', ' ', substr($mqtt_name, 6)));
+            if ($raw_room === 'Kuche') $raw_room = 'Küche'; // Pas d'umlaut dans les noms MQTT
             $g_temp = $dev_info['temperature'] ?? null;
             $all_sensors[] = [
                 'name'         => $mqtt_name,
@@ -231,6 +235,7 @@ $ecart = ($local_temp !== null && is_numeric($cloud_temp))
         </div>
         <div style="display: flex; align-items: center; gap: 10px;">
             <span class="badge badge-yellow">Δ <?= $ecart; ?>°C</span>
+            <?php if ($cloud_age): ?><span class="badge badge-yellow">⚠️ il y a <?= $cloud_age; ?></span><?php endif; ?>
             <span class="badge badge-blue">Prévisions</span>
         </div>
     </div>
@@ -285,7 +290,8 @@ $ecart = ($local_temp !== null && is_numeric($cloud_temp))
             // Calcul de la moyenne et du delta si multi-capteurs
             $valid_temps = [];
             foreach ($sensors as $s) {
-                if (isset($s['temp']) && is_numeric($s['temp'])) {
+                // Une mesure ancienne ne fausse pas la moyenne (sauf si c'est la seule sonde)
+                if (isset($s['temp']) && is_numeric($s['temp']) && ($sensor_count === 1 || empty($s['stale']))) {
                     $valid_temps[] = (float)$s['temp'];
                 }
             }
@@ -317,7 +323,7 @@ $ecart = ($local_temp !== null && is_numeric($cloud_temp))
         <div class="room-card weather-card <?= $card_extra_class; ?>">
             <div class="room-head">
                 <div class="room-title">
-                    <span><?= $icon; ?></span> <?= strtoupper(htmlspecialchars($displayTitle)); ?>
+                    <span><?= $icon; ?></span> <?= mb_strtoupper(htmlspecialchars($displayTitle)); ?>
                 </div>
                 <span class="badge <?= $badgeClass; ?>"><?= $badgeText; ?></span>
             </div>
@@ -335,6 +341,9 @@ $ecart = ($local_temp !== null && is_numeric($cloud_temp))
                 ?>
                     <!-- AFFICHAGE CLASSIQUE (1 CAPTEUR) -->
                     <div class="info-row">
+                        <?php if (!empty($s['stale'])): ?>
+                            <div class="badge-info badge-orange">⚠️ il y a <?= $s['stale']; ?></div>
+                        <?php endif; ?>
                         <?php if ($battery !== null): ?>
                             <div class="badge-info <?= ($battery <= 20) ? 'badge-orange' : ''; ?>">
                                 <?= ($battery <= 20) ? '🪫' : '🔋'; ?> <?= $battery; ?>%
@@ -364,7 +373,7 @@ $ecart = ($local_temp !== null && is_numeric($cloud_temp))
                             $sbatt = $s['resolved_battery'];
                         ?>
                         <div style="display: flex; justify-content: space-between; align-items: center; padding: 5px 10px; background: rgba(255,255,255,0.04); border-radius: 6px; font-size: 0.85em;">
-                            <span style="font-weight: 600; opacity: 0.9;"><?= htmlspecialchars($s['resolved_label']); ?></span>
+                            <span style="font-weight: 600; opacity: 0.9;"><?= htmlspecialchars($s['resolved_label']); ?><?php if (!empty($s['stale'])): ?> <small style="color: #e67e22;">⚠️ il y a <?= $s['stale']; ?></small><?php endif; ?></span>
                             <div style="display: flex; align-items: center; gap: 8px;">
                                 <span style="font-weight: bold; color: #f5b041;"><?= $st; ?></span>
                                 <span style="opacity: 0.8;">💧<?= $sh; ?>%</span>
