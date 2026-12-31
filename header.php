@@ -24,7 +24,7 @@ $rooms = parse_ini_file($config_path, true);
     <link rel="apple-touch-icon" href="/assets/img/favicon.png">
     <link rel="apple-touch-icon-precomposed" href="/assets/img/favicon.png">
     <link rel="manifest" href="/manifest.json">
-    <title>A.S.H.E.S. v0.7</title>
+    <title>A.S.H.E.S. v0.8</title>
 
     <link rel="icon" type="image/png" href="/assets/img/favicon.png">
     <link rel="stylesheet" href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/assets/css/style.css') ?>">
@@ -37,7 +37,7 @@ $rooms = parse_ini_file($config_path, true);
 
 <header class="sha-header">
     <div class="header-spacer"></div>
-    <div class="header-title"><span class="ashes-glossary">A.S.H.E.S.</span> v0.7</div>
+    <div class="header-title"><span class="ashes-glossary">A.S.H.E.S.</span> v0.8</div>
     <div class="hamburger-btn" onclick="toggleSHA()">
         <span></span><span></span><span></span>
     </div>

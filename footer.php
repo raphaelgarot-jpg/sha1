@@ -2,7 +2,7 @@
 <?php
 // Lecture du fichier de version généré par les hooks Git
 $version_path = __DIR__ . '/data/version.txt'; 
-$display_version = "v0.7.x";
+$display_version = "v0.8.x";
 
 if (file_exists($version_path)) {
     $content = trim(file_get_contents($version_path));

@@ -120,5 +120,5 @@ There is deliberately no login. `.htaccess` only admits clients whose `X-Real-IP
 - `maxcube_daemon.js` (and `heiz_out.json`) is the retired Node heating worker; its compose service is commented out.
 - `sha_live.json` is deliberately a regular file on the SSD. It used to be a symlink into `/dev/shm` to spare an SD card, so code comments still say "RAM"; do not move it back.
 - `info.php` is broken and parked for a later rewrite: it calls the undefined `get_device_architecture_status()`, so the page stops partway, and it still looks for the cache in `/dev/shm`.
-- A pre-commit hook (`.git/hooks/pre-commit`, not versioned) regenerates `data/version.txt`, shown in the footer. It must stay executable, or the version silently stops updating; `fix_rights.sh` skips `.git` for that reason.
+- A pre-commit hook (`.git/hooks/pre-commit`, not versioned) regenerates `data/version.txt`, shown in the footer: the build number counts commits since `BASE`, set in the hook together with `VERSION`; the short version in `header.php` is changed by hand. It must stay executable, or the version silently stops updating; `fix_rights.sh` skips `.git` for that reason.
 - `adb` is not installed in the containers, so Android/Fire TV control and state detection do not work there.
