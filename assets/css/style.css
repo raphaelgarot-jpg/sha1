@@ -1192,6 +1192,10 @@ body {
 /* --- RÉSEAU (router.php) --- */
 .net-card { margin-bottom: 20px; }
 .net-notice { margin-bottom: 20px; padding: 12px 20px; color: var(--solar); font-size: 0.8rem; font-weight: 700; }
+/* Quatre petites cases sur une seule ligne, y compris sur téléphone */
+.sha-counters-grid.net-counters { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 8px !important; margin-bottom: 20px; }
+.net-counters .room-card.strom-counter { padding: 8px 4px; justify-content: space-between; }
+.net-counters .strom-counter-value { font-size: 1.1rem; }
 .net-red { color: var(--red); }
 .net-grey { color: #bcaaa4; }
 .room-body.net-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 0 30px; padding: 10px 20px; }

@@ -11,6 +11,8 @@ $network = get_network_raw($router_ips, $rooms['System']['ip_Serveur_1'] ?? '');
 $devices = build_network_devices($network, $rooms, get_sha_live_cache()['devices'] ?? []);
 $devices = forget_absent_devices($devices);
 
+$free_ips = count_free_ips($network, $devices);
+
 $groups = ['offline' => [], 'online' => [], 'unknown' => []];
 $names_by_ip = [];
 $router_devices = [];
@@ -31,13 +33,17 @@ $group_info = [
 
 <div class="container">
 
-    <div class="sha-counters-grid">
+    <div class="sha-counters-grid net-counters">
         <?php foreach (['online' => 'text-green', 'offline' => 'net-red', 'unknown' => 'net-grey'] as $status => $class): ?>
         <div class="room-card strom-counter">
             <div class="strom-counter-name"><?= mb_strtoupper($group_info[$status]['title']) ?></div>
             <div class="strom-counter-value <?= $class ?>"><?= count($groups[$status]) ?></div>
         </div>
         <?php endforeach; ?>
+        <div class="room-card strom-counter" title="<?= $free_ips ? "Plage DHCP .{$free_ips['range'][0]} à .{$free_ips['range'][1]}, moins les appareils en ligne" : 'Le routeur principal ne donne pas sa plage DHCP' ?>">
+            <div class="strom-counter-name">IP DISPONIBLES</div>
+            <div class="strom-counter-value"><?= $free_ips['free'] ?? '--' ?></div>
+        </div>
     </div>
 
     <?php if ($network['zabbix']['error']): ?>

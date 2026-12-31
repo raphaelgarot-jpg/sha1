@@ -795,6 +795,8 @@ function fetch_openwrt(array $router_ips, $user, $password) {
         if ($sid === null) continue;
         $calls["$ip|hints"]  = $ubus($ip, $sid, 'luci-rpc', 'getHostHints', []);
         $calls["$ip|leases"] = $ubus($ip, $sid, 'luci-rpc', 'getDHCPLeases', []);
+        // Plage DHCP : seulement sur le routeur principal, le seul serveur DHCP
+        if ($ip === $router_ips[0]) $calls["$ip|dhcp"] = $ubus($ip, $sid, 'uci', 'get', ['config' => 'dhcp', 'section' => 'lan']);
         foreach (['phy0-ap0', 'phy1-ap0'] as $ap) {
             $calls["$ip|$ap"] = $ubus($ip, $sid, "hostapd.$ap", 'get_clients', []);
         }
@@ -808,6 +810,10 @@ function fetch_openwrt(array $router_ips, $user, $password) {
             $routers[$ip]['hints'] = $data;
         } elseif ($what === 'leases') {
             $routers[$ip]['leases'] = $data['dhcp_leases'] ?? [];
+        } elseif ($what === 'dhcp') {
+            $start = (int)($data['values']['start'] ?? 0);
+            $limit = (int)($data['values']['limit'] ?? 0);
+            if ($start > 0 && $limit > 0) $routers[$ip]['dhcp_range'] = [$start, min(254, $start + $limit - 1)];
         } else {
             foreach ($data['clients'] ?? [] as $mac => $client) {
                 $routers[$ip]['wifi'][strtoupper($mac)] = [
@@ -1017,6 +1023,27 @@ function build_network_devices(array $raw, array $rooms, array $live_devices) {
     usort($list, fn($a, $b) => [empty($a['ips']), ip2long($a['ips'][0] ?? '0.0.0.0'), $a['name'], $a['mac']]
                            <=> [empty($b['ips']), ip2long($b['ips'][0] ?? '0.0.0.0'), $b['name'], $b['mac']]);
     return $list;
+}
+
+/**
+ * Adresses libres dans la plage DHCP du routeur principal : taille de la plage moins les adresses des appareils en ligne.
+ * Renvoie null si le routeur ne donne pas sa plage.
+ */
+function count_free_ips(array $raw, array $devices) {
+    $main_ip = (string)array_key_first($raw['routers']);
+    $range = $raw['routers'][$main_ip]['dhcp_range'] ?? null;
+    if (!$range) return null;
+
+    $subnet = substr($main_ip, 0, strrpos($main_ip, '.') + 1);
+    $used = [];
+    foreach ($devices as $d) {
+        if ($d['status'] !== 'online') continue;
+        foreach ($d['ips'] as $ip) {
+            $last = (int)substr($ip, strrpos($ip, '.') + 1);
+            if (strpos($ip, $subnet) === 0 && $last >= $range[0] && $last <= $range[1]) $used[$last] = true;
+        }
+    }
+    return ['free' => $range[1] - $range[0] + 1 - count($used), 'range' => $range];
 }
 
 /**
