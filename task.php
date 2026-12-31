@@ -58,10 +58,12 @@ foreach ($rooms_conf as $name => $data) {
         $t['current_score'] = $task_score;
         $effort = max(1, (int)($t['effort'] ?? 1));
 
-        $r_score_accum += $task_score * $effort;
+        // Une tâche très en retard compte au pire pour -100 % ; le tri utilise le score réel
+        $capped_score = max(-100, $task_score);
+        $r_score_accum += $capped_score * $effort;
         $r_effort_accum += $effort;
 
-        $global_score_accum += $task_score * $effort;
+        $global_score_accum += $capped_score * $effort;
         $global_effort_accum += $effort;
     }
     unset($t);
