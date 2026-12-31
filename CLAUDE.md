@@ -22,6 +22,8 @@ The stack is defined outside this repo in `/opt/zabbix-docker/docker-compose.yml
 | `ashes_daikin_worker` | `daikin_daemon.py` | `/app` |
 | `mosquitto` | MQTT broker | n/a |
 
+`sha-worker` stops when either of its two scripts crashes, so that Docker restarts it.
+
 `netatmo_fetch.py` runs from the host's root crontab every 5 minutes, using the `/opt/zabbix-docker/apps/sha` path. The shutter schedule is also in that crontab and calls `scripts/sendst.php`.
 
 The project root therefore has three possible paths. `sha_cache_builder.py`, `sha_monitor.py` and parts of the PHP hardcode `/var/www/html/sha`; prefer paths derived from `__file__` / `__DIR__` in new code.
@@ -75,9 +77,13 @@ Daemons and pages communicate only through JSON files in `data/`:
 
 **Device control.** The JS posts to `steckdose.php`, and `handle_device_action()` in `core/functions.php` picks the protocol. It detects Shelly from the cached `mqtt_name`, before it looks at the posted `type`; `pc`, `android`, OpenBeken (`relay` starting with `obk`) and Tasmota HTTP follow in that order. Wake-on-LAN goes to a UDP relay on the host (port 9999), because containers cannot broadcast.
 
-**Shutters.** `scripts/sendst.php` runs `senditgw433.py`, which sends the UDP frame and then queries the 433 MHz gateway. Success means the gateway is reachable; the shutters give no feedback. A global "off" (open) deliberately skips channel D 1.
+**Shutters.** `scripts/sendst.php` rejects a missing or invalid `state` and runs `senditgw433.py`, which sends the UDP frame and then queries the 433 MHz gateway. Success means the gateway is reachable; the shutters give no feedback. A global "off" (open) deliberately skips channel D 1.
 
 **Daikin.** `daikin_daemon.py` uses the Onecta cloud API, which allows 200 requests per day including commands. It therefore polls every 15 minutes, plus once shortly after a command, and `heiz.php` shows a unit as offline after 40 minutes. In `home_structure.conf` a `klima` entry is `klima|ip|onecta_device_id|relay|label|icon`; `heiz.php` recognises the ID by its UUID format and the relay field is optional and unused. A failed command is reported in the unit's `error` field, since the page only knows the command was queued.
+
+**Appliances.** `sha_monitor.py` reports a cycle as finished only after the power has stayed under the threshold for `end_delay_seconds` (optional key in `app.conf`, 180 by default), because the washing machine often dips below it mid-cycle.
+
+**Shared code.** PHP functions belong in `core/functions.php`, JS in `core/functions.js` and styles in `assets/css/style.css`; only values computed in PHP stay in `style=` attributes. `heiz.php`, `info.php` and the HARD SCAN overlay have not been converted yet.
 
 **Pages.** Each page includes `header.php`, which loads `core/functions.php` and parses the house config into `$rooms`, and ends with `footer.php`. `startAutoRefresh()` re-fetches the whole page every 10 s and replaces the `innerHTML` of the first `.container`, so listeners and state attached to elements inside it are lost. The refresh pauses while `window.isTaskModalOpen` is true.
 
@@ -104,11 +110,14 @@ There is no shared parser: PHP pages and Python daemons each split these strings
 Some house-specific rules live in code instead:
 - `strom.php` subtracts sub-device consumption by matching **label text** (e.g. `pc famille`), so renaming a device can break the energy totals.
 - Netatmo module names are mapped to rooms separately in `heiz.php` and `weather.php`; keep the two in sync.
-- Task scoring exists in both `task.php` (the one used) and `calculate_tasks_scores()`.
+
+## Access control
+
+There is deliberately no login. `.htaccess` only admits clients whose `X-Real-IP`, set by the proxy, starts with `192.168.`, which includes the VPN. Never test `X-Forwarded-For`: clients can forge it. `.htaccess` also blocks `data/`, `logs/`, `backup/`, `.git/` and `node_modules/`, so a page cannot fetch a JSON file directly.
 
 ## Known traps
 
-- `maxcube_daemon.js` (and `heiz_out.json`) is the retired Node heating worker; its compose service is commented out. The README still describes it as current.
+- `maxcube_daemon.js` (and `heiz_out.json`) is the retired Node heating worker; its compose service is commented out.
 - `sha_live.json` is deliberately a regular file on the SSD. It used to be a symlink into `/dev/shm` to spare an SD card, so code comments still say "RAM"; do not move it back.
 - `info.php` is broken and parked for a later rewrite: it calls the undefined `get_device_architecture_status()`, so the page stops partway, and it still looks for the cache in `/dev/shm`.
 - A pre-commit hook (`.git/hooks/pre-commit`, not versioned) regenerates `data/version.txt`, shown in the footer. It must stay executable, or the version silently stops updating; `fix_rights.sh` skips `.git` for that reason.

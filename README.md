@@ -19,7 +19,7 @@ While this is a personal home architecture project, feel free to open an issue o
 
 ### 📌 Why this project is not "Plug & Play" for other homes:
 1. **Excluded Config Files & Data (`.gitignore`)**: For privacy and security reasons, all files containing IP addresses, API keys, MQTT credentials, hardware topologies (`config/app.conf`, `config/home_structure.conf`, `config/devices.json`), and private data (`data/tasks.json`) **are not synchronized** on GitHub.
-2. **Specific Hardware Coupling**: The code relies on a precise heterogeneous hardware fleet (Tasmota plugs, Shelly Gen1/Gen2/Gen3, OpenBeken dimmers, MAX! EQ-3 thermostats via Cube, ITGW 433MHz RF gateway, Netatmo weather station, Android ADB gateways, Windows PCs with RPC/WOL).
+2. **Specific Hardware Coupling**: The code relies on a precise heterogeneous hardware fleet (Tasmota plugs, Shelly Gen1/Gen2/Gen3, OpenBeken dimmers, Govee BLE sensors, MAX! EQ-3 thermostats via a Cube flashed with a-culfw, Daikin units via the Onecta cloud, ITGW 433MHz RF gateway, Netatmo weather station, Android ADB gateways, Windows PCs with RPC/WOL).
 3. **Rigid Logical Mapping**: Energy subtraction rules and room hierarchies are directly bound to the electrical schematics and physical network layout of the home.
 
 ---
@@ -30,28 +30,47 @@ The A.S.H.E.S. architecture relies on **instantaneous refreshing with minimal la
 
 ```
    ┌─────────────────────────────────────────────────────────┐
-   │                 IoT Devices & Sensors                   │
-   │  (Tasmota, Shelly, OpenBeken, MAX! Cube, Netatmo, ADB)  │
+   │                 IoT Devices & Services                  │
+   │   (Tasmota, Shelly, OpenBeken, Govee BLE, MAX! valves,  │
+   │    Daikin cloud, Netatmo, 433 MHz shutters, PCs, ADB)   │
    └───────────────────────────┬─────────────────────────────┘
-                               │ MQTT / HTTP / ADB / RF433
+                               │ MQTT / HTTP / 868 MHz / UDP
                                ▼
    ┌─────────────────────────────────────────────────────────┐
-   │            Python Workers & Node.js Daemon              │
-   │   (sha_cache_builder.py, maxcube_daemon.js, monitor)   │
+   │              Python Workers (Docker + cron)             │
+   │  (sha_cache_builder, sha_monitor, maxcube_cul_daemon,   │
+   │   daikin_daemon, netatmo_fetch)                         │
    └───────────────────────────┬─────────────────────────────┘
-                               │ Atomic Write
-                               ▼
+                               │ State files  ▲ Command files
+                               ▼              │
    ┌─────────────────────────────────────────────────────────┐
-   │                  Live JSON Cache (SSD)                  │
-   │                   (data/sha_live.json)                  │
+   │                JSON Files in data/ (SSD)                │
+   │  (sha_live, heiz_cul_out, daikin, weather, tasks ...)   │
    └───────────────────────────┬─────────────────────────────┘
                                │ Ultra-fast Read
                                ▼
    ┌─────────────────────────────────────────────────────────┐
    │              PHP 8.2 Web Interface / JS Core            │
-   │      (Dashboard, Steckdose, Strom, Heizung, Task)       │
-   └───────────────────────────┬─────────────────────────────┘
+   │ (Dashboard, Steckdosen, Rollläden, Wetter, Heizung,     │
+   │  Strom, Haushalt)                                       │
+   └─────────────────────────────────────────────────────────┘
 ```
+
+Plugs and lights are switched directly by PHP (MQTT, Tasmota HTTP, Wake-on-LAN, Windows RPC); only heating and air conditioning go through command files.
+
+### 🐳 Containers
+
+Everything runs in Docker behind Nginx Proxy Manager. The compose file lives outside this repository.
+
+| Container | Role |
+|---|---|
+| `apps-custom` | Apache + PHP 8.2 |
+| `sha-worker` | Live cache (`sha_cache_builder.py`) and appliance monitoring (`sha_monitor.py`) |
+| `ashes_heating_worker_cul` | MAX! heating over a CUL (`maxcube_cul_daemon.py`) |
+| `ashes_daikin_worker` | Daikin air conditioners (`daikin_daemon.py`) |
+| `mosquitto` | MQTT broker |
+
+`netatmo_fetch.py` and the shutter schedule run from the host's crontab.
 
 ---
 
@@ -70,17 +89,19 @@ The A.S.H.E.S. architecture relies on **instantaneous refreshing with minimal la
 - **Smart Cross-Subtraction**: Automatic deduction of sub-device power draw from sub-meters to prevent double counting (e.g., Family PC power deducted from Network Rack block).
 
 ### 3. 🔥 Heizung (Climate & Thermal Subsystem)
-- **MAX! EQ-3 Control**: Integrated decoupled Node.js daemon (`scripts/maxcube_daemon.js`) communicating asynchronously via JSON command tickets (`data/heiz_cmd.json`).
+- **MAX! EQ-3 Control**: Decoupled Python daemon (`scripts/maxcube_cul_daemon.py`) driving a Cube flashed with a-culfw, fed by JSON command tickets (`data/heiz_cmd.json`). It replaces the former Node.js daemon (`scripts/maxcube_daemon.js`), kept for reference only.
+- **Daikin Control**: `scripts/daikin_daemon.py` reads and controls two units through the Onecta cloud API (200 requests per day, so one poll every 15 minutes).
 - **Setpoint Management**: Temperature adjustments, tempered BOOST mode, and automatic window-open detection.
 
 ### 4. 🧹 Haushalt (Task Manager & Cleanliness Score)
-- **Dynamic Cleanliness Engine**: Room-by-room and global cleanliness score calculation (0% to 100%), calculated based on task effort level (1–5) and time elapsed against defined frequencies.
+- **Dynamic Cleanliness Engine**: Room-by-room and global cleanliness score calculation (100% down to -100% for overdue tasks), calculated based on task effort level (1–5) and time elapsed against defined frequencies.
 - **Daily Targets**: Automated daily selection cached on disk (`data/daily_tasks_cache.json`), balancing quick wins and heavier chores.
 - **Modern Modal UI**: Add/edit tasks seamlessly without reloads, including manual updates of last-accomplished timestamps (`datetime-local`).
 
 ### 5. 🪟 Rollläden & ☁️ Wetter / CO2
 - **Roller Shutters**: 433MHz UDP frame transmission via ITGW gateway.
-- **Netatmo Weather & Air Quality**: Automated indoor CO2 tracking (`Keller`), automatic air extractor fan regulation, and external matrix display feed (Wemos MAX7219).
+- **Netatmo Weather & Air Quality**: Automated indoor CO2 tracking (`Keller`), plus indoor sensors (Netatmo, Govee, Tasmota).
+- **CO2 Fan Regulation** *(currently disabled)*: `scripts/co2_check.php` can drive an extractor fan and a Wemos MAX7219 display, but its cron job is switched off.
 
 ### 6. 🔔 PWA & Native Push Notifications
 - **iOS/Android PWA Support**: Installable standalone web app (`manifest.json`, `sw.js`), featuring iOS fullscreen mode handling.
@@ -106,14 +127,19 @@ sha/
 ├── scripts/
 │   ├── sha_cache_builder.py # Python daemon listening to MQTT & pinging network
 │   ├── sha_monitor.py       # Appliance cycle monitoring & Push alerting
-│   ├── maxcube_daemon.js    # Node.js daemon controlling MAX! Cube
+│   ├── maxcube_cul_daemon.py # MAX! heating daemon (a-culfw Cube)
+│   ├── cube.py              # Interactive console for the Cube (pairing, sniffer)
+│   ├── daikin_daemon.py     # Daikin Onecta daemon
+│   ├── netatmo_fetch.py     # Netatmo polling (host cron)
+│   ├── sendst.php           # Shutter endpoint, sends through senditgw433.py
 │   └── fix_rights.sh        # Dynamic permissions reset script
 ├── index.php                # Main dashboard
 ├── steckdose.php            # Plugs / Dimmers / PC control
 ├── strom.php                # Power consumption monitoring
-├── heiz.php                 # Heating interface
-├── task.php                 # Household task manager
-└── INSTALL.md               # System setup guide & Systemd daemons
+├── heiz.php                 # Heating & air conditioning
+├── rolladen.php             # Roller shutters
+├── weather.php              # Weather and room climate
+└── task.php                 # Household task manager
 ```
 
 ---
