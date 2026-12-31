@@ -79,6 +79,16 @@ foreach ($rooms_conf as $name => $data) {
     ];
 }
 
+// Objectifs du jour : faits si la tâche a été validée aujourd'hui ; les tâches supprimées disparaissent
+$goals = [];
+foreach ($todays_suggestions as $st) {
+    $t = $tasks_data[$st['room']][$st['id']] ?? null;
+    if ($t !== null) {
+        $goals[] = ['label' => $t['label'], 'room' => $st['room'], 'done' => $t['last_done'] >= strtotime('today')];
+    }
+}
+$goals_done = count(array_filter($goals, fn($g) => $g['done']));
+
 $gesamt_sauberkeit = $global_effort_accum > 0 ? round($global_score_accum / $global_effort_accum) : 100;
 
 if (!function_exists('get_task_status_color')) {
@@ -113,14 +123,14 @@ $color_gesamt = get_task_status_color($gesamt_sauberkeit);
             </div>
         </div>
 
-        <?php if (!empty($todays_suggestions)): ?>
+        <?php if (!empty($goals)): ?>
         <div class="task-suggestions-block">
-            <span class="task-suggestions-title">🎯 Objectifs du jour :</span>
+            <span class="task-suggestions-title"><?= $goals_done === count($goals) ? '🎉 Objectifs du jour terminés !' : "🎯 Objectifs du jour ($goals_done/" . count($goals) . ') :' ?></span>
             <div class="task-suggestions-list">
-                <?php foreach ($todays_suggestions as $st): ?>
-                    <div class="task-suggestion-item">
-                        <span class="task-suggestion-label"><?= htmlspecialchars($st['label']) ?></span>
-                        <span class="task-suggestion-room">(<?= htmlspecialchars($st['room']) ?>)</span>
+                <?php foreach ($goals as $goal): ?>
+                    <div class="task-suggestion-item"<?= $goal['done'] ? ' style="opacity: 0.6;"' : '' ?>>
+                        <span class="task-suggestion-label"<?= $goal['done'] ? ' style="text-decoration: line-through;"' : '' ?>><?= $goal['done'] ? '✅ ' : '' ?><?= htmlspecialchars($goal['label']) ?></span>
+                        <span class="task-suggestion-room">(<?= htmlspecialchars($goal['room']) ?>)</span>
                     </div>
                 <?php endforeach; ?>
             </div>
