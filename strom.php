@@ -224,7 +224,9 @@ foreach ($rooms as $name => $data) {
 }
 
 // 6. Calculs Globaux
-$gesamt_conso = $v_haus + $solar_watt;
+// $v_haus est négatif quand le surplus solaire part vers le réseau
+$gesamt_conso = max(0, $v_haus + $solar_watt);
+$einspeisung = max(0, -$v_haus);
 $abdeckung = ($gesamt_conso > 0) ? min(round(($sum_rooms_consumption / $gesamt_conso) * 100), 100) : 0;
 $autarkie = ($v_haus > 0) ? min(round(($solar_watt / $gesamt_conso) * 100), 100) : (($solar_watt > 0) ? 100 : 0);
 ?>
@@ -260,8 +262,8 @@ $autarkie = ($v_haus > 0) ? min(round(($solar_watt / $gesamt_conso) * 100), 100)
 
     <div class="sha-counters-grid">
         <div class="room-card" style="padding: 15px; text-align: center; border: 1px solid #ff980066;">
-            <div style="font-size: 0.55rem; font-weight: 900; color: #555;">VERTEILER HAUS</div>
-            <div style="font-size: 1.4rem; font-weight: 900; color: var(--accent);"><?= round($v_haus) ?> W</div>
+            <div style="font-size: 0.55rem; font-weight: 900; color: #555;">VERTEILER HAUS<?= $einspeisung > 0 ? ' · EINSPEISUNG' : '' ?></div>
+            <div style="font-size: 1.4rem; font-weight: 900; color: <?= $einspeisung > 0 ? 'var(--green)' : 'var(--accent)' ?>;"><?= round($v_haus) ?> W</div>
         </div>
         <div class="room-card" style="padding: 15px; text-align: center; border: 1px solid #ff980066;">
             <div style="font-size: 0.55rem; font-weight: 900; color: #555;">SOLAR</div>

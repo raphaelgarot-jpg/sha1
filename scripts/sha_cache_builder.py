@@ -26,6 +26,21 @@ if os.path.exists(APP_CONF):
 else:
     raise FileNotFoundError("Le fichier config/app.conf est introuvable.")
 
+def load_signed_ips():
+    """IPs des compteurs principaux (ip_verteiler_*), dont la puissance négative = injection réseau."""
+    try:
+        with open(HOME_CONF, 'r', encoding='utf-8') as f:
+            return set(re.findall(r'^\s*ip_verteiler_\w+\s*=\s*["\']?(\d{1,3}(?:\.\d{1,3}){3})', f.read(), re.M))
+    except OSError:
+        return set()
+
+SIGNED_IPS = load_signed_ips()
+
+def clean_power(key, power):
+    """Arrondit la puissance ; hors compteurs principaux, un négatif n'est que du bruit de mesure."""
+    p_val = round(float(power), 2)
+    return p_val if key in SIGNED_IPS else max(0.0, p_val)
+
 def get_android_state(ip):
     try:
         cmd = f"adb -s {ip} shell dumpsys power"
@@ -61,8 +76,7 @@ def update_device_cache(key, power=None, state=None, channel=None, dimmer=None, 
     if channel is not None:
         ch_key = str(channel)
         if power is not None:
-            p_val = round(float(power), 2)
-            if p_val < 0: p_val = 0.0
+            p_val = clean_power(key, power)
             cached_devices[key]["channels"][ch_key] = p_val
             cached_devices[key]["channel_states"][ch_key] = "ON" if p_val > 1.5 else "OFF"
         if state is not None:
@@ -70,8 +84,7 @@ def update_device_cache(key, power=None, state=None, channel=None, dimmer=None, 
 
     if channel is None:
         if power is not None: 
-            p_val = round(float(power), 2)
-            cached_devices[key]["power"] = 0.0 if p_val < 0 else p_val
+            cached_devices[key]["power"] = clean_power(key, power)
         if state is not None: cached_devices[key]["state"] = "ON" if str(state).upper() in ["ON", "TRUE", "1"] else "OFF"
     else:
         if cached_devices[key]["channels"]: cached_devices[key]["power"] = round(sum(cached_devices[key]["channels"].values()), 2)
