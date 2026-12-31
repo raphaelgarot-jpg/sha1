@@ -1206,3 +1206,10 @@ body {
 .net-sub { font-size: 0.7rem; color: #bcaaa4; overflow-wrap: anywhere; }
 .net-alert { font-size: 0.7rem; color: var(--solar); }
 .net-info { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; max-width: 45%; text-align: right; }
+
+/* --- INFO (info.php) --- */
+.info-warn { color: var(--orange); }
+.net-alert.net-red { color: var(--red); font-weight: 700; }
+.net-alert a { color: inherit; }
+.badge-info.info-badge-red { color: var(--red); border-color: var(--red); }
+.info-footer { text-align: center; padding: 5px 0 20px; }
