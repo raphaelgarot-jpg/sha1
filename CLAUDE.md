@@ -8,7 +8,7 @@ A.S.H.E.S. (formerly S.H.A.) is a smart home dashboard for one specific house: P
 
 **This directory is the live deployment.** It is bind-mounted into the running containers, so saving a PHP/JS/CSS file changes production immediately. Running the control scripts or calling the action endpoints operates real hardware.
 
-UI text, comments and logs mix French and German; room and device names are German. Match the surrounding language.
+UI text, comments and logs mix French and German; room and device names are French, while MQTT and Netatmo names are still German. Match the surrounding language.
 
 ## Runtime
 
@@ -108,8 +108,10 @@ type|ip|relay_or_mac|label|icon|options
 There is no shared parser: PHP pages and Python daemons each split these strings themselves, so a format change has to be made in all of them.
 
 Some house-specific rules live in code instead:
-- `strom.php` subtracts sub-device consumption by matching **label text** (e.g. `pc famille`), so renaming a device can break the energy totals.
-- Netatmo module names are mapped to rooms separately in `heiz.php` and `weather.php`; keep the two in sync.
+- `strom.php` subtracts sub-device consumption by matching **label text** (e.g. `pc famille`), so renaming a device can break the energy totals. The text searched for must be lowercase, because labels go through `mb_strtolower()`.
+- `get_sensor_room()` in `core/functions.php` maps Netatmo, Govee and Tasmota sensor names to rooms.
+- Renaming a room also means renaming its key in `data/tasks.json`, and `task.php` puts `Maison` first by name. Card width comes from `wide_display` in the config, not from the name.
+- The Gaming scenario matches exact device labels, in both `SCENARIOS` (`core/functions.js`) and `steckdose.php`.
 
 ## Access control
 

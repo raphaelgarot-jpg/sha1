@@ -91,23 +91,23 @@ foreach ($rooms as $r_name => $r_data) {
             }
 
             // Capture dynamique pour la soustraction Famille
-            if (strpos(strtolower($label), 'pc famille') !== false) {
+            if (strpos(mb_strtolower($label), 'pc famille') !== false) {
                 $p_pc_famille = $dev_power;
             }
             // Capture dynamique pour la soustraction Raf
-            if (strpos(strtolower($label), 'bildschirm raf') !== false) {
+            if (strpos(mb_strtolower($label), 'écrans raf') !== false) {
                 $p_bildschirm_raf = $dev_power;
             }
             // Capture dynamique pour la soustraction Kommode
-            if (strpos(strtolower($label), 'licht kommode') !== false) {
+            if (strpos(mb_strtolower($label), 'lumière commode') !== false) {
                 $p_licht_kommode = $dev_power;
             }
             // Capture dynamique pour la soustraction BZ
-            if (strpos(strtolower($label), 'licht bz') !== false) {
+            if (strpos(mb_strtolower($label), 'lumière sdb') !== false) {
                 $p_badezimmer = $dev_power;
             }
             // 💡 AJOUT : Capture dynamique pour le moniteur bureau via son IP ou son Label
-            if ($ip === '192.168.0.64' || strpos(strtolower($label), 'moniteur bureau') !== false) {
+            if ($ip === '192.168.0.64' || strpos(mb_strtolower($label), 'moniteur bureau') !== false) {
                 $p_moniteur_bureau = $dev_power;
             }
         }
@@ -145,28 +145,28 @@ foreach ($rooms as $name => $data) {
                         $p = $dev_data['power'] ?? 0.0;
                     }
 
-                    // 💡 SOUSTRACTION 1 : Le PC Famille est déduit du Netzwerkschrank
-                    if (strpos(strtolower($label), 'netzwerkschrank') !== false) {
+                    // 💡 SOUSTRACTION 1 : Le PC Famille est déduit de l'armoire réseau
+                    if (strpos(mb_strtolower($label), 'armoire réseau') !== false) {
                         $p = max(0, $p - $p_pc_famille);
                     }
 
-                    // 💡 SOUSTRACTION 2 : Le Bildschirm Raf est déduit du PC Raf
-                    if (strpos(strtolower($label), 'pc raf') !== false) {
+                    // 💡 SOUSTRACTION 2 : Les Écrans Raf sont déduits du PC Raf
+                    if (strpos(mb_strtolower($label), 'pc raf') !== false) {
                         $p = max(0, $p - $p_bildschirm_raf);
                     }
 
                     // 💡 SOUSTRACTION 3 : La Kommode est déduite du réseau EG
-                    if (strpos(strtolower($label), 'netzwerk erdgeschoss') !== false) {
+                    if (strpos(mb_strtolower($label), 'réseau rez-de-chaussée') !== false) {
                         $p = max(0, $p - $p_licht_kommode);
                     }
 
-                     // 💡 SOUSTRACTION 4 : La Licht BZ est déduite du réseau BZ
-                    if (strpos(strtolower($label), 'badezimmer') !== false) {
+                     // 💡 SOUSTRACTION 4 : La Lumière SdB est déduite de la Salle de bain
+                    if (strpos(mb_strtolower($label), 'salle de bain') !== false) {
                         $p = max(0, $p - $p_badezimmer);
                     }
 
                     // 💡 AJOUT - SOUSTRACTION 4 : Le Moniteur Bureau est déduit du PC Bureau
-                    if (strpos(strtolower($label), 'pc bureau') !== false) {
+                    if (strpos(mb_strtolower($label), 'pc bureau') !== false) {
                         $p = max(0, $p - $p_moniteur_bureau);
                     }
                 }
@@ -198,9 +198,9 @@ foreach ($rooms as $name => $data) {
 
     if (empty($dev_list)) continue;
 
-    $is_arbeitszimmer = ($name == "Arbeitszimmer");
-    $card_class = $is_arbeitszimmer ? "room-card strom-wide" : "room-card";
-    $body_class = $is_arbeitszimmer ? "grid-2-columns" : "flex-column";
+    $is_wide = !empty($data['wide_display']);
+    $card_class = $is_wide ? "room-card strom-wide" : "room-card";
+    $body_class = $is_wide ? "grid-2-columns" : "flex-column";
 
     $rendered_cards_html .= '<div class="' . $card_class . '">';
     $rendered_cards_html .= '  <div class="room-head">';

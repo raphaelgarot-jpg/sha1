@@ -73,12 +73,7 @@ if (is_array($weather_json)) {
         $raw_name = $mod['name'] ?? '';
         if ($raw_name === 'Regenwasser') continue;
 
-        $name = $raw_name;
-        if ($name === "Station (Innen)") $name = "Esszimmer";
-        if ($name === "Keller") $name = "Arbeitszimmer";
-        if ($name === "WG") $name = "Wintergarten";
-
-        $mod['display_name'] = $name;
+        $mod['display_name'] = get_sensor_room($raw_name);
         $mod['sensor_label'] = 'Netatmo';
         $mod['stale'] = format_age($mod['time'] ?? filemtime($weather_file));
         if (isset($mod['temp']) && is_numeric($mod['temp'])) {
@@ -103,7 +98,7 @@ $bz_hum  = $live_devices[$bz_ip]['humidity'] ?? null;
 if ($bz_temp !== null) {
     $all_sensors[] = [
         'name'         => 'Badezimmer_Tasmota',
-        'display_name' => 'Badezimmer',
+        'display_name' => get_sensor_room('Badezimmer'),
         'sensor_label' => 'Tasmota',
         'type'         => 'Indoor',
         'temp'         => is_numeric($bz_temp) ? (float)$bz_temp : null,
@@ -117,8 +112,7 @@ if (!empty($live_devices)) {
     foreach ($live_devices as $mac => $dev_info) {
         $mqtt_name = $dev_info['mqtt_name'] ?? '';
         if (stripos($mqtt_name, 'govee_') === 0) {
-            $raw_room = ucfirst(str_replace('_', ' ', substr($mqtt_name, 6)));
-            if ($raw_room === 'Kuche') $raw_room = 'Küche'; // Pas d'umlaut dans les noms MQTT
+            $raw_room = get_sensor_room(ucfirst(str_replace('_', ' ', substr($mqtt_name, 6))));
             $g_temp = $dev_info['temperature'] ?? null;
             $all_sensors[] = [
                 'name'         => $mqtt_name,
@@ -136,9 +130,9 @@ if (!empty($live_devices)) {
 // --- 6. REGROUPEMENT PAR PIÈCE & MAPPING DES SOUS-CAPTEURS ---
 // Permet d'associer plusieurs sondes (ex: Bureau Top/Mid/Bas) à une même pièce
 $room_mapping = [
-    'bureau top' => ['room' => 'Arbeitszimmer', 'label' => 'Top'],
-    'bureau mid' => ['room' => 'Arbeitszimmer', 'label' => 'Mid'],
-    'bureau bas' => ['room' => 'Arbeitszimmer', 'label' => 'Bas'],
+    'bureau top' => ['room' => 'Bureau', 'label' => 'Top'],
+    'bureau mid' => ['room' => 'Bureau', 'label' => 'Mid'],
+    'bureau bas' => ['room' => 'Bureau', 'label' => 'Bas'],
 ];
 
 // Ordre de tri souhaité des sous-capteurs dans une pièce multi-sondes
@@ -167,7 +161,7 @@ foreach ($all_sensors as $mod) {
     }
 
     // Gestion de l'alimentation
-    if ($d_name === 'Esszimmer' || $raw === 'Station (Innen)') {
+    if ($raw === 'Station (Innen)') {
         $battery = null; // Secteur
     } elseif (array_key_exists('battery', $mod)) {
         $battery = $mod['battery'];
@@ -283,7 +277,7 @@ $ecart = ($local_temp !== null && is_numeric($cloud_temp))
                 $displayTitle = 'STATION S.H.A.';
                 $badgeText = 'Extérieur';
                 $badgeClass = 'badge-blue';
-                $icon = $rooms['Garten']['icon'] ?? $rooms['Haus']['icon'] ?? '🏡';
+                $icon = $rooms['Jardin']['icon'] ?? $rooms['Maison']['icon'] ?? '🏡';
                 $card_extra_class = 'weather-card-outdoor';
             } else {
                 $displayTitle = $room_name;

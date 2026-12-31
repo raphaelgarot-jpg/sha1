@@ -679,6 +679,24 @@ function pick_daily_tasks($all_tasks) {
     return array_values(array_slice($picked + $flat, 0, 3, true));
 }
 
+/**
+ * Pièce de home_structure.conf où se trouve un capteur (nom du module Netatmo ou nom MQTT d'une sonde).
+ * Seule table à modifier quand une pièce change de nom. Un nom inconnu est renvoyé tel quel.
+ */
+function get_sensor_room($sensor_name) {
+    $rooms = [
+        'Station (Innen)' => 'Salle à manger',
+        'Keller'          => 'Bureau',
+        'WG'              => 'Véranda',
+        'Schlafzimmer'    => 'Chambre',
+        'Badezimmer'      => 'Salle de bain',
+        'Wohnzimmer'      => 'Salon',
+        'Kuche'           => 'Cuisine',
+        'Flur'            => 'Couloir'
+    ];
+    return $rooms[$sensor_name] ?? $sensor_name;
+}
+
 /** Couleur d'un score de propreté */
 function get_task_status_color($score) {
     if ($score <= 0) return 'var(--red)';

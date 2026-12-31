@@ -138,8 +138,8 @@ $color_gesamt = get_task_status_color($gesamt_sauberkeit);
 
     foreach ($rooms_conf as $name => $data) {
         if (in_array($name, ['System', 'Defaults'])) continue;
-        if ($name === 'Haus') {
-            $display_rooms['Haus'] = $data;
+        if ($name === 'Maison') {
+            $display_rooms['Maison'] = $data;
         } else {
             $other_rooms[$name] = $data;
         }
@@ -158,7 +158,7 @@ $color_gesamt = get_task_status_color($gesamt_sauberkeit);
         $stats = $room_stats[$name] ?? ['score' => 100, 'tasks' => []];
         $score = $stats['score'];
         $color_room = get_task_status_color($score);
-        $is_wide = ($name === 'Haus') ? 'wide' : '';
+        $is_wide = !empty($data['wide_display']) ? 'wide' : '';
     ?>
         <div class="room-card <?= $is_wide ?>">
             <div class="room-head task-room-head">

@@ -122,21 +122,21 @@ function initDeviceToggles() {
 // marker : appareil dont l'état indique si le scénario est actif (repris dans steckdose.php)
 const SCENARIOS = {
     gaming: {
-        marker: 'Licht Gaming Raf',
-        confirmOff: '⚠️ Gaming-Modus beenden? PC Raf und PC Monitor werden sofort heruntergefahren, nicht gespeicherte Daten gehen verloren.',
+        marker: 'Lumière gaming Raf',
+        confirmOff: '⚠️ Gaming-Modus beenden? PC Raf und PC Écrans werden sofort heruntergefahren, nicht gespeicherte Daten gehen verloren.',
         on: [
             { label: 'PC Raf', action: 'ON' },
-            { label: 'PC Monitor', action: 'ON' },
-            { label: 'Büro Licht Raf', action: 'OFF' },
-            { label: 'Licht Gaming Raf', action: 'ON' },
+            { label: 'PC Écrans', action: 'ON' },
+            { label: 'Lumière bureau Raf', action: 'OFF' },
+            { label: 'Lumière gaming Raf', action: 'ON' },
             { wait: 10 },
-            { label: 'Bildschirm Fire TV', action: 'ON' }
+            { label: 'Écran FireTV', action: 'ON' }
         ],
         off: [
             { label: 'PC Raf', action: 'OFF' },
-            { label: 'PC Monitor', action: 'OFF' },
-            { label: 'Licht Gaming Raf', action: 'OFF' },
-            { label: 'Bildschirm Fire TV', action: 'OFF' }
+            { label: 'PC Écrans', action: 'OFF' },
+            { label: 'Lumière gaming Raf', action: 'OFF' },
+            { label: 'Écran FireTV', action: 'OFF' }
         ]
     }
 };

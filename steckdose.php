@@ -89,9 +89,9 @@ if (is_array($rooms)) {
         }
 
         if (empty($dev_list)) continue;
-        $is_az = ($name == "Arbeitszimmer");
-        $card_class = $is_az ? "room-card room-card-wide" : "room-card";
-        $body_class = $is_az ? "room-body grid-2-columns" : "room-body flex-column";
+        $is_wide = !empty($data['wide_display']);
+        $card_class = $is_wide ? "room-card room-card-wide" : "room-card";
+        $body_class = $is_wide ? "room-body grid-2-columns" : "room-body flex-column";
 
         $rendered_cards_html .= '<div class="' . $card_class . '">';
         $rendered_cards_html .= '  <div class="room-head"><div class="room-title"><span>' . ($data['icon'] ?? '🏠') . '</span> ' . strtoupper($name) . '</div><span class="badge badge-blue">🔌 ' . $room_active_count . ' aktiv</span></div>';
@@ -125,17 +125,17 @@ if (is_array($rooms)) {
 
 // Statut du mode Gaming. La Fire TV n'est pas prise en compte : son état n'est pas lisible sans adb.
 $is_on = fn($label) => ($device_states[$label] ?? 'OFF') === 'ON';
-$gaming_devices = ['PC Raf', 'PC Monitor', 'Licht Gaming Raf'];
+$gaming_devices = ['PC Raf', 'PC Écrans', 'Lumière gaming Raf'];
 $gaming_on = count(array_filter($gaming_devices, $is_on));
 if ($gaming_on === 0) {
     $gaming_status = ['⚫ AUS', '#8e7d7b'];
-} elseif ($gaming_on === count($gaming_devices) && !$is_on('Büro Licht Raf')) {
+} elseif ($gaming_on === count($gaming_devices) && !$is_on('Lumière bureau Raf')) {
     $gaming_status = ['🟢 AKTIV', 'var(--green)'];
 } else {
     $gaming_status = ['🟡 TEILWEISE', 'var(--yellow)'];
 }
 // Même repère que SCENARIOS.gaming.marker dans functions.js : décide de l'effet du clic
-$gaming_hint = $is_on('Licht Gaming Raf') ? 'Tippen zum Beenden' : 'Tippen zum Starten';
+$gaming_hint = $is_on('Lumière gaming Raf') ? 'Tippen zum Beenden' : 'Tippen zum Starten';
 ?>
 <div class="container">
     <div class="macro-grid">

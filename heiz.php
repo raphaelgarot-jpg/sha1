@@ -47,11 +47,8 @@ if (is_array($weather_raw)) {
         $raw_name = trim($sensor['name'] ?? '');
         if ($raw_name === '') continue;
 
-        // Table de correspondance explicite
-        $mapped_name = $raw_name;
-        if ($raw_name === "Station (Innen)") $mapped_name = "Esszimmer";
-        if ($raw_name === "Keller") $mapped_name = "Arbeitszimmer";
-        if ($raw_name === "WG") $mapped_name = "Wintergarten";
+        // Table de correspondance : get_sensor_room() dans core/functions.php
+        $mapped_name = get_sensor_room($raw_name);
 
         if (isset($sensor['temp'])) {
             $netatmo_temps[strtolower($mapped_name)] = round(floatval($sensor['temp']), 1);
