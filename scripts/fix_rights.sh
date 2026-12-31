@@ -13,8 +13,9 @@ echo "📂 Racine détectée : $SHA_ROOT"
 sudo chown -R $USER:www-data "$SHA_ROOT"
 
 # 2. Réinitialisation standard : Dossiers (755) et Fichiers (644)
-find "$SHA_ROOT" -type d -exec chmod 755 {} +
-find "$SHA_ROOT" -type f -exec chmod 644 {} +
+# .git est exclu : un chmod 644 y désactive le hook pre-commit (version du footer)
+find "$SHA_ROOT" -path "$SHA_ROOT/.git" -prune -o -type d -exec chmod 755 {} +
+find "$SHA_ROOT" -path "$SHA_ROOT/.git" -prune -o -type f -exec chmod 644 {} +
 
 # 3. Droits d'écriture pour les dossiers de données et logs
 [ -d "$SHA_ROOT/data" ] && chmod -R 775 "$SHA_ROOT/data"

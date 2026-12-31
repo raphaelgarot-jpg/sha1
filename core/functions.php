@@ -31,7 +31,20 @@ function getTasmotaState($ip, $relay = 1) {
 function getSolarPower($ip) {
     return getSmartMeter($ip);
 }
+function is_configured_pc($ip, $conf_path = null) {
+    $conf_path = $conf_path ?? dirname(__DIR__) . '/config/home_structure.conf';
+    $rooms = file_exists($conf_path) ? parse_ini_file($conf_path, true) : false;
+    if (!$ip || !is_array($rooms)) return false;
 
+    foreach ($rooms as $room) {
+        if (!is_array($room)) continue;
+        foreach (array_merge((array)($room['devices'] ?? []), (array)($room['pcs'] ?? [])) as $dev) {
+            $parts = array_map('trim', explode('|', (string)$dev));
+            if ($parts[0] === 'pc' && ($parts[1] ?? '') === $ip) return true;
+        }
+    }
+    return false;
+}
 if (!function_exists('handle_device_action')) {
     /**
      * Traite les actions interactives (Tasmota, ADB Android, Gradation OpenBeken, etc.)
@@ -104,13 +117,13 @@ if (!function_exists('handle_device_action')) {
                 // ==========================================
                 
                 // Étape A : On applique l'intensité sur le canal 1
-                @exec("mosquitto_pub $auth_part -t '{$mqtt_name}/1/set' -m '{$value}' > /dev/null 2>&1");
+                @exec("mosquitto_pub $auth_part -t " . escapeshellarg($mqtt_name . '/1/set') . " -m '{$value}' > /dev/null 2>&1");
 
                 // Étape B : Sécurité - On s'assure que la lampe est déverrouillée (1)
-                @exec("mosquitto_pub $auth_part -t '{$mqtt_name}/led_enableAll' -m '1' > /dev/null 2>&1");
+                @exec("mosquitto_pub $auth_part -t " . escapeshellarg($mqtt_name . '/led_enableAll') . " -m '1' > /dev/null 2>&1");
 
                 // Étape C : On force le canal 0 (couleur) à 0 à chaque changement
-                @exec("mosquitto_pub $auth_part -t '{$mqtt_name}/0/set' -m '0' > /dev/null 2>&1");
+                @exec("mosquitto_pub $auth_part -t " . escapeshellarg($mqtt_name . '/0/set') . " -m '0' > /dev/null 2>&1");
             }
                 // 💾 [A.S.H.E.S. FEATURE] SAUVEGARDE PERSISTANTE LOCALE DU DIMMER
                             $local_states_file = dirname($cache_file) . '/dimmer_states.json';
@@ -224,6 +237,10 @@ if (!function_exists('handle_device_action')) {
                         echo json_encode(['success' => false, 'message' => 'WOL-Paket Fehler']);
                     }
                 } else {
+                    if (!is_configured_pc($ip)) {
+                        echo json_encode(['success' => false, 'message' => 'PC nicht konfiguriert']);
+                    exit;
+                        }
                     $win_user = "guest";
                     $win_pass = "";
                     $app_conf_path = dirname(__DIR__) . '/config/app.conf';
