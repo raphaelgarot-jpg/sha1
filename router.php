@@ -13,10 +13,15 @@ $devices = forget_absent_devices($devices);
 
 $groups = ['offline' => [], 'online' => [], 'unknown' => []];
 $names_by_ip = [];
+$router_devices = [];
 foreach ($devices as $d) {
-    $groups[$d['status']][] = $d;
     foreach ($d['ips'] as $ip) $names_by_ip[$ip] = $d['name'];
+    // Les routeurs ont déjà leur propre carte en haut de la page
+    $own_ips = array_intersect($d['ips'], $router_ips);
+    foreach ($own_ips as $ip) $router_devices[$ip] = $d;
+    if (!$own_ips) $groups[$d['status']][] = $d;
 }
+$critical_icon = ' <span title="Appareil critique : notification s\'il passe hors ligne">⚡</span>';
 $group_info = [
     'offline' => ['icon' => '🔴', 'title' => 'Hors ligne'],
     'online'  => ['icon' => '🟢', 'title' => 'En ligne'],
@@ -47,8 +52,11 @@ $group_info = [
             <?php foreach ($network['routers'] as $ip => $router): ?>
             <div class="dev-row net-row">
                 <div class="net-main">
-                    <div class="net-name"><?= $router['reachable'] ? '🟢' : '🔴' ?> <?= htmlspecialchars(($names_by_ip[$ip] ?? '') ?: 'Routeur') ?></div>
-                    <div class="net-sub"><?= htmlspecialchars($ip) ?></div>
+                    <div class="net-name"><?= $router['reachable'] ? '🟢' : '🔴' ?> <?= htmlspecialchars(($names_by_ip[$ip] ?? '') ?: 'Routeur') ?><?= !empty($router_devices[$ip]['zabbix']['critical']) ? $critical_icon : '' ?></div>
+                    <div class="net-sub"><?= htmlspecialchars(implode(' · ', array_filter([$ip, $router_devices[$ip]['mac'] ?? '']))) ?></div>
+                    <?php foreach ($router['reachable'] ? ($router_devices[$ip]['zabbix']['alerts'] ?? []) : [] as $alert): ?>
+                        <div class="net-alert">⚠️ <?= htmlspecialchars($alert) ?></div>
+                    <?php endforeach; ?>
                 </div>
                 <div class="net-info">
                     <?php if (!$router['reachable']): ?>
@@ -58,6 +66,7 @@ $group_info = [
                     <?php else: ?>
                         <span class="badge-info badge-blue">📶 <?= count($router['wifi']) ?> en Wi-Fi</span>
                     <?php endif; ?>
+                    <?php if (($router_devices[$ip]['zabbix']['ms'] ?? null) !== null): ?><span class="net-sub">⏱️ <?= $router_devices[$ip]['zabbix']['ms'] ?> ms</span><?php endif; ?>
                 </div>
             </div>
             <?php endforeach; ?>
@@ -74,7 +83,7 @@ $group_info = [
             <?php foreach ($list as $d): ?>
             <div class="dev-row net-row">
                 <div class="net-main">
-                    <div class="net-name"><?= htmlspecialchars($d['name'] ?: ($d['label'] ?: 'Appareil sans nom')) ?><?php if (!empty($d['zabbix']['critical'])): ?> <span title="Appareil critique : notification s'il passe hors ligne">⚡</span><?php endif; ?></div>
+                    <div class="net-name"><?= htmlspecialchars($d['name'] ?: ($d['label'] ?: 'Appareil sans nom')) ?><?= !empty($d['zabbix']['critical']) ? $critical_icon : '' ?></div>
                     <?php if ($d['label'] && $d['name']): ?><div class="net-label"><?= htmlspecialchars($d['label']) ?></div><?php endif; ?>
                     <div class="net-sub"><?= htmlspecialchars(implode(' · ', array_filter([implode(', ', $d['ips']), $d['mac']]))) ?></div>
                     <?php foreach ($status === 'offline' ? [] : ($d['zabbix']['alerts'] ?? []) as $alert): // hors ligne : l'alerte répéterait le statut ?>
