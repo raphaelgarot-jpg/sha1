@@ -54,39 +54,12 @@ $cloud_temp = isset($api_data['current_weather']['temperature']) ? number_format
 $cloud_wind = isset($api_data['current_weather']['windspeed']) ? round($api_data['current_weather']['windspeed'], 1) : '--';
 $cloud_code = $api_data['current_weather']['weathercode'] ?? null;
 
-if (!function_exists('format_age')) {
-    /** Âge lisible d'une mesure devenue trop ancienne, ou null si elle est récente (< 1 h) */
-    function format_age($timestamp) {
-        $age = time() - (int)$timestamp;
-        if ($age < 3600) return null;
-        return $age < 86400 ? floor($age / 3600) . ' h' : floor($age / 86400) . ' j';
-    }
-}
 $cloud_age = isset($api_data['current_weather']['time'])
     ? format_age((new DateTime($api_data['current_weather']['time'], new DateTimeZone('Europe/Berlin')))->getTimestamp())
     : null;
 
 $current_hour = (int)date('H');
 $cloud_hum    = isset($api_data['hourly']['relative_humidity_2m'][$current_hour]) ? $api_data['hourly']['relative_humidity_2m'][$current_hour] : '--';
-
-if (!function_exists('get_wmo_weather_info')) {
-    function get_wmo_weather_info($code) {
-        if ($code === null) return ['label' => 'N/A', 'icon' => '☁️'];
-        $code = (int)$code;
-        switch ($code) {
-            case 0: return ['label' => 'Dégagé', 'icon' => '☀️'];
-            case 1: case 2: case 3: return ['label' => 'Nuageux', 'icon' => '🌤️'];
-            case 45: case 48: return ['label' => 'Brouillard', 'icon' => '🌫️'];
-            case 51: case 53: case 55:
-            case 61: case 63: case 65:
-            case 80: case 81: case 82: return ['label' => 'Pluie', 'icon' => '🌧️'];
-            case 71: case 73: case 75:
-            case 85: case 86: return ['label' => 'Neige', 'icon' => '❄️'];
-            case 95: case 96: case 99: return ['label' => 'Orage', 'icon' => '⛈️'];
-            default: return ['label' => 'Météo', 'icon' => '☁️'];
-        }
-    }
-}
 
 $wmo_info = get_wmo_weather_info($cloud_code);
 
@@ -233,15 +206,15 @@ $ecart = ($local_temp !== null && is_numeric($cloud_temp))
         <div class="room-title">
             <span>☁️</span> OPEN-METEO
         </div>
-        <div style="display: flex; align-items: center; gap: 10px;">
+        <div class="weather-head-badges">
             <span class="badge badge-yellow">Δ <?= $ecart; ?>°C</span>
             <?php if ($cloud_age): ?><span class="badge badge-yellow">⚠️ il y a <?= $cloud_age; ?></span><?php endif; ?>
             <span class="badge badge-blue">Prévisions</span>
         </div>
     </div>
     <div class="weather-body">
-        <div style="display: flex; justify-content: space-around; align-items: center; flex-wrap: wrap; gap: 15px;">
-            <div class="temp-display" style="min-width: 220px;">
+        <div class="weather-now">
+            <div class="temp-display">
                 <div class="temp-val"><?= $cloud_temp; ?><span class="temp-unit">°C</span></div>
             </div>
             <div class="info-row">
@@ -365,23 +338,23 @@ $ecart = ($local_temp !== null && is_numeric($cloud_temp))
 
                 <?php else: ?>
                     <!-- AFFICHAGE MULTI-CAPTEURS (MOYENNE + DÉTAIL DES SONDES) -->
-                    <div style="display: flex; flex-direction: column; gap: 6px; margin-top: 8px; width: 100%;">
+                    <div class="probe-list">
                         <?php foreach ($sensors as $s): 
                             $st = (isset($s['temp']) && is_numeric($s['temp'])) ? number_format($s['temp'], 1, '.', '') . '°' : '--';
                             $sh = $s['hum'] ?? '--';
                             $sco2 = $s['co2'] ?? null;
                             $sbatt = $s['resolved_battery'];
                         ?>
-                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 5px 10px; background: rgba(255,255,255,0.04); border-radius: 6px; font-size: 0.85em;">
-                            <span style="font-weight: 600; opacity: 0.9;"><?= htmlspecialchars($s['resolved_label']); ?><?php if (!empty($s['stale'])): ?> <small style="color: #e67e22;">⚠️ il y a <?= $s['stale']; ?></small><?php endif; ?></span>
-                            <div style="display: flex; align-items: center; gap: 8px;">
-                                <span style="font-weight: bold; color: #f5b041;"><?= $st; ?></span>
-                                <span style="opacity: 0.8;">💧<?= $sh; ?>%</span>
+                        <div class="probe-row">
+                            <span class="probe-name"><?= htmlspecialchars($s['resolved_label']); ?><?php if (!empty($s['stale'])): ?> <small>⚠️ il y a <?= $s['stale']; ?></small><?php endif; ?></span>
+                            <div class="probe-values">
+                                <span class="probe-temp"><?= $st; ?></span>
+                                <span class="probe-info">💧<?= $sh; ?>%</span>
                                 <?php if (!empty($sco2)): ?>
-                                    <span style="<?= ($sco2 > 1000) ? 'color: #e67e22; font-weight: bold;' : 'opacity: 0.8;'; ?>">CO2:<?= $sco2; ?></span>
+                                    <span class="<?= ($sco2 > 1000) ? 'probe-alert' : 'probe-info'; ?>">CO2:<?= $sco2; ?></span>
                                 <?php endif; ?>
                                 <?php if ($sbatt !== null): ?>
-                                    <span style="font-size: 0.85em; opacity: 0.75;"><?= ($sbatt <= 20) ? '🪫' : '🔋'; ?><?= $sbatt; ?>%</span>
+                                    <span class="probe-batt"><?= ($sbatt <= 20) ? '🪫' : '🔋'; ?><?= $sbatt; ?>%</span>
                                 <?php endif; ?>
                             </div>
                         </div>

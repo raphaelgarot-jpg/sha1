@@ -11,9 +11,9 @@ $cache_file = '/var/www/html/sha/data/sha_live.json';
 $tas_cache = [];
 
 if (!file_exists($cache_file) || filesize($cache_file) === 0) {
-    die("<div class='container'><div class='room-card' style='border: 2px solid var(--red); padding: 20px; text-align: center;'>
-            <h3 style='color: var(--red); margin-bottom: 10px;'>⚠️ Erreur Critique : S.H.A. Cache hors ligne</h3>
-            <p style='font-size: 0.85rem; color: #aaa;'>Le fichier de cache en RAM est vide ou introuvable. Le service <code>sha-cache-builder.service</code> est probablement arrêté.</p>
+    die("<div class='container'><div class='room-card critical-box'>
+            <h3>⚠️ Erreur Critique : S.H.A. Cache hors ligne</h3>
+            <p>Le fichier de cache est vide ou introuvable. Le conteneur <code>sha-worker</code> est probablement arrêté.</p>
          </div></div>");
 }
 
@@ -21,9 +21,9 @@ $json_content = @file_get_contents($cache_file);
 $live_data = json_decode($json_content, true);
 
 if (!is_array($live_data) || !isset($live_data['devices']) || empty($live_data['devices'])) {
-    die("<div class='container'><div class='room-card' style='border: 2px solid var(--red); padding: 20px; text-align: center;'>
-            <h3 style='color: var(--red); margin-bottom: 10px;'>⚠️ Erreur : Données de cache MQTT invalides</h3>
-            <p style='font-size: 0.85rem; color: #aaa;'>Le fichier de cache existe mais ne contient encore aucune mesure d'appareil valide.</p>
+    die("<div class='container'><div class='room-card critical-box'>
+            <h3>⚠️ Erreur : Données de cache MQTT invalides</h3>
+            <p>Le fichier de cache existe mais ne contient encore aucune mesure d'appareil valide.</p>
          </div></div>");
 }
 
@@ -43,12 +43,12 @@ foreach ($monitor_files as $ip => $file) {
         if (is_array($monitor_data)) {
             $state = $monitor_data['state'] ?? 'IDLE';
             if ($state === 'RUNNING') {
-                $machine_badges[$ip] = " <span class='badge badge-blue' style='font-size:0.55rem; padding: 2px 5px; margin-left: 5px;'>🔄 LÄUFT</span>";
+                $machine_badges[$ip] = " <span class='badge badge-blue machine-badge'>🔄 LÄUFT</span>";
             } elseif ($state === 'FINISHED') {
                 $time_left = $monitor_data['time_left_display'] ?? 0;
                 if ($time_left > 0) {
                     $countdown_str = sprintf("%02dm", ceil($time_left / 60));
-                    $machine_badges[$ip] = " <span class='badge' style='background: #27ae60; color: #fff; font-size:0.55rem; padding: 2px 5px; margin-left: 5px;'>✨ FERTIG ({$countdown_str})</span>";
+                    $machine_badges[$ip] = " <span class='badge machine-badge machine-badge-done'>✨ FERTIG ({$countdown_str})</span>";
                 }
             }
         }
@@ -183,7 +183,7 @@ foreach ($rooms as $name => $data) {
                     $display_label .= $machine_badges[$ip];
                 }
                 if ($is_offline) {
-                    $display_label .= " <small style='color: var(--red); font-size: 0.55rem;'>⚠️ Offline</small>";
+                    $display_label .= " <small class='offline-note'>⚠️ Offline</small>";
                 }
 
                 $dev_list[] = [
@@ -199,10 +199,10 @@ foreach ($rooms as $name => $data) {
     if (empty($dev_list)) continue;
 
     $is_arbeitszimmer = ($name == "Arbeitszimmer");
-    $grid_span = $is_arbeitszimmer ? "grid-column: span 2;" : "";
+    $card_class = $is_arbeitszimmer ? "room-card strom-wide" : "room-card";
     $body_class = $is_arbeitszimmer ? "grid-2-columns" : "flex-column";
 
-    $rendered_cards_html .= '<div class="room-card" style="' . $grid_span . '">';
+    $rendered_cards_html .= '<div class="' . $card_class . '">';
     $rendered_cards_html .= '  <div class="room-head">';
     $rendered_cards_html .= '      <div class="room-title"><span>' . ($data['icon'] ?? '🏠') . '</span> ' . strtoupper($name) . '</div>';
     $rendered_cards_html .= '      <span class="badge badge-blue">⚡ ' . round($room_total) . ' W</span>';
@@ -210,12 +210,12 @@ foreach ($rooms as $name => $data) {
     $rendered_cards_html .= '  <div class="room-body ' . $body_class . '">';
 
     foreach ($dev_list as $d) {
-        $color_style = ($d['offline']) ? 'color: var(--red);' : '';
+        $power_class = ($d['offline']) ? 'power-value offline' : 'power-value';
         $power_display = ($d['offline']) ? '---' : round($d['power']);
 
         $rendered_cards_html .= '      <div class="dev-row">';
         $rendered_cards_html .= '          <span class="dev-name"><span>' . $d['icon'] . '</span> ' . $d['label'] . '</span>';
-        $rendered_cards_html .= '          <span style="font-weight: 900; color: #eee; ' . $color_style . '">' . $power_display . ' <small style="color:#444; font-size: 0.6rem;">W</small></span>';
+        $rendered_cards_html .= '          <span class="' . $power_class . '">' . $power_display . ' <small>W</small></span>';
         $rendered_cards_html .= '      </div>';
     }
 
@@ -235,45 +235,45 @@ $autarkie = !$haus_online ? null : (($v_haus > 0) ? min(round(($solar_watt / $ge
 
 <div class="container">
 
-    <div class="room-card" style="margin-bottom: 25px; border: 1px solid #ff980066; border-top: 3px solid #ff9800; padding: 20px; display: flex; flex-direction: column; gap: 15px;">
-        <div class="room-title" style="justify-content: center; color: #ff9800;"><span>⚡</span> GESAMTVERBRAUCH</div>
-        <div style="font-size: 2.8rem; font-weight: 900; line-height: 1; align-items: center; text-align: center;">
-            <?= round($gesamt_conso) ?> <span style="font-size: 1rem; color: #444;">Watt</span>
+    <div class="room-card strom-total">
+        <div class="room-title"><span>⚡</span> GESAMTVERBRAUCH</div>
+        <div class="strom-total-value">
+            <?= round($gesamt_conso) ?> <span>Watt</span>
         </div>
 
-        <div style="margin-bottom: 15px;">
-            <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
-                <div style="font-size: 0.55rem; font-weight: 900; color: #555; text-transform: uppercase;">Abdeckung (Summe Räume)</div>
-                <div style="font-size: 0.8rem; font-weight: 900; color: var(--green);"><?= $abdeckung ?>%</div>
+        <div class="strom-gauge-first">
+            <div class="strom-gauge-head">
+                <div class="strom-gauge-label">Abdeckung (Summe Räume)</div>
+                <div class="strom-gauge-value text-green"><?= $abdeckung ?>%</div>
             </div>
-            <div style="height: 8px; background: #111; border-radius: 4px; overflow: hidden; border: 1px solid #222;">
-                <div style="width: <?= $abdeckung ?>%; background: var(--green); height:100%; transition: width 0.5s;"></div>
+            <div class="strom-gauge-bar">
+                <div class="fill-green" style="width: <?= $abdeckung ?>%;"></div>
             </div>
         </div>
 
         <div>
-            <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
-                <div style="font-size: 0.55rem; font-weight: 900; color: #555; text-transform: uppercase;">Autarkie (Solar)</div>
-                <div style="font-size: 0.8rem; font-weight: 900; color: var(--solar);"><?= $autarkie ?? '--' ?>%</div>
+            <div class="strom-gauge-head">
+                <div class="strom-gauge-label">Autarkie (Solar)</div>
+                <div class="strom-gauge-value text-solar"><?= $autarkie ?? '--' ?>%</div>
             </div>
-            <div style="height: 8px; background: #111; border-radius: 4px; overflow: hidden; border: 1px solid #222;">
-                <div style="width: <?= $autarkie ?? 0 ?>%; background: var(--solar); height:100%; transition: width 0.5s;"></div>
+            <div class="strom-gauge-bar">
+                <div class="fill-solar" style="width: <?= $autarkie ?? 0 ?>%;"></div>
             </div>
         </div>
     </div>
 
     <div class="sha-counters-grid">
-        <div class="room-card" style="padding: 15px; text-align: center; border: 1px solid #ff980066;">
-            <div style="font-size: 0.55rem; font-weight: 900; color: #555;">VERTEILER HAUS<?= $einspeisung > 0 ? ' · EINSPEISUNG' : '' ?></div>
-            <div style="font-size: 1.4rem; font-weight: 900; color: <?= $einspeisung > 0 ? 'var(--green)' : 'var(--accent)' ?>;"><?= round($v_haus) ?> W</div>
+        <div class="room-card strom-counter">
+            <div class="strom-counter-name">VERTEILER HAUS<?= $einspeisung > 0 ? ' · EINSPEISUNG' : '' ?></div>
+            <div class="strom-counter-value <?= $einspeisung > 0 ? 'text-green' : 'text-accent' ?>"><?= round($v_haus) ?> W</div>
         </div>
-        <div class="room-card" style="padding: 15px; text-align: center; border: 1px solid #ff980066;">
-            <div style="font-size: 0.55rem; font-weight: 900; color: #555;">SOLAR</div>
-            <div style="font-size: 1.4rem; font-weight: 900; color: var(--solar);"><?= round($solar_watt) ?> W</div>
+        <div class="room-card strom-counter">
+            <div class="strom-counter-name">SOLAR</div>
+            <div class="strom-counter-value text-solar"><?= round($solar_watt) ?> W</div>
         </div>
-        <div class="room-card" style="padding: 15px; text-align: center; border: 1px solid #ff980066;">
-            <div style="font-size: 0.55rem; font-weight: 900; color: #555;">VERTEILER BBH</div>
-            <div style="font-size: 1.4rem; font-weight: 900; color: var(--green);"><?= round($v_bbh) ?> W</div>
+        <div class="room-card strom-counter">
+            <div class="strom-counter-name">VERTEILER BBH</div>
+            <div class="strom-counter-value text-green"><?= round($v_bbh) ?> W</div>
         </div>
     </div>
 

@@ -3,34 +3,7 @@
  * SHA 2026 - Fonctions Core (RAM Powered)
  */
 
-/**
- * Récupère la puissance d'un appareil directement depuis le cache RAM global
- */
-function getSmartMeter($ip) {
-    if (empty($ip)) return 0;
-
-    $cache_file = '/var/www/html/sha/data/sha_live.json';
-    if (!file_exists($cache_file)) return 0;
-
-    $live_data = json_decode(@file_get_contents($cache_file), true);
-    return $live_data['devices'][$ip]['power'] ?? 0;
-}
-
-/**
- * Permet de conserver la compatibilité si un ancien script requiert l'état On/Off
- */
-function getTasmotaState($ip, $relay = 1) {
-    $power = getSmartMeter($ip);
-    return ($power > 1.0) ? 'ON' : 'OFF';
-}
-
-/**
- * Calcule la puissance corrigée du solaire depuis la RAM
- * Note : Le cache builder stocke déjà la puissance active calculée.
- */
-function getSolarPower($ip) {
-    return getSmartMeter($ip);
-}
+/** Vrai si cette IP est déclarée comme PC dans home_structure.conf */
 function is_configured_pc($ip, $conf_path = null) {
     $conf_path = $conf_path ?? dirname(__DIR__) . '/config/home_structure.conf';
     $rooms = file_exists($conf_path) ? parse_ini_file($conf_path, true) : false;
@@ -578,27 +551,6 @@ function get_maxcube_live_data($json_path = null) {
     return $data;
 }
  */
-// core/functions.php : Logique de mise à jour basée sur un fichier (ex: JSON)
-function update_task_modification_date($task_id, $custom_date, $storage_file = 'data/tasks.json') {
-    if (!file_exists($storage_file)) {
-        return false;
-    }
-
-    $file_content = file_get_contents($storage_file);
-    $tasks = json_decode($file_content, true) ?? [];
-
-    // Recherche et mise à jour de la tâche par ID (ou index selon ta structure)
-    foreach ($tasks as &$task) {
-        if ($task['id'] === $task_id) {
-            // Convertit le format HTML5 (Y-m-d\TH:i) en format standard (Y-m-d H:i:s)
-            $task['last_modified_date'] = date('Y-m-d H:i:s', strtotime($custom_date));
-            break;
-        }
-    }
-
-    // Écriture synchrone pour éviter la perte de données (verrouillage optionnel si accès concurrents)
-    return file_put_contents($storage_file, json_encode($tasks, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)) !== false;
-}
 /**
  * Lit tasks.json. Renvoie null si le fichier est illisible : il ne faut alors surtout pas l'écraser.
  */
@@ -727,66 +679,44 @@ function pick_daily_tasks($all_tasks) {
     return array_values(array_slice($picked + $flat, 0, 3, true));
 }
 
-function calculate_tasks_scores($rooms, $tasks_file) {
-    $tasks_data = file_exists($tasks_file) ? json_decode(file_get_contents($tasks_file), true) : [];
-    $global_score_accum = 0;
-    $global_effort_accum = 0;
-    $room_stats = [];
-
-    foreach ($rooms as $name => $data) {
-        if (in_array($name, ['System', 'Defaults'])) continue;
-
-        $room_tasks = $tasks_data[$name] ?? [];
-        $r_score_accum = 0;
-        $r_effort_accum = 0;
-
-        foreach ($room_tasks as $tid => &$t) {
-            $days_elapsed = max(0, (time() - $t['last_done']) / 86400);
-            $freq = max(1, (float)($t['freq'] ?? 1));
-            $ratio = $days_elapsed / $freq;
-
-            // Formule sans la borne min à 0 (Gestion des retards cumulés / Dette)
-            $task_score = round(100 * (1 - $ratio));
-
-            $t['current_score'] = $task_score;
-            $effort = max(1, (int)($t['effort'] ?? 1));
-
-            $r_score_accum += $task_score * $effort;
-            $r_effort_accum += $effort;
-
-            $global_score_accum += $task_score * $effort;
-            $global_effort_accum += $effort;
-        }
-        unset($t);
-
-        // Tri ascendant : les plus gros retards (scores négatifs) montent en premier
-        uasort($room_tasks, function($a, $b) {
-            if ($a['current_score'] == $b['current_score']) {
-                return $a['effort'] <=> $b['effort'];
-            }
-            return $a['current_score'] <=> $b['current_score'];
-        });
-
-        $room_stats[$name] = [
-            'score' => $r_effort_accum > 0 ? round($r_score_accum / $r_effort_accum) : 100,
-            'tasks' => $room_tasks
-        ];
-    }
-
-    $gesamt_sauberkeit = $global_effort_accum > 0 ? round($global_score_accum / $global_effort_accum) : 100;
-
-    $color_gesamt = $gesamt_sauberkeit <= 0 
-        ? 'var(--red)' 
-        : ($gesamt_sauberkeit <= 25 
-            ? 'var(--orange)' 
-            : ($gesamt_sauberkeit <= 50 
-                ? 'var(--yellow)' 
-                : 'var(--green)'));
-
-    return [
-        'room_stats' => $room_stats,
-        'gesamt_sauberkeit' => $gesamt_sauberkeit,
-        'color_gesamt' => $color_gesamt
-    ];
+/** Couleur d'un score de propreté */
+function get_task_status_color($score) {
+    if ($score <= 0) return 'var(--red)';
+    if ($score <= 25) return 'var(--orange)';
+    if ($score <= 50) return 'var(--yellow)';
+    return 'var(--green)';
 }
 
+/** Âge lisible d'une mesure devenue trop ancienne, ou null si elle est récente (< 1 h) */
+function format_age($timestamp) {
+    $age = time() - (int)$timestamp;
+    if ($age < 3600) return null;
+    return $age < 86400 ? floor($age / 3600) . ' h' : floor($age / 86400) . ' j';
+}
+
+/** Libellé et icône d'un code météo WMO (Open-Meteo) */
+function get_wmo_weather_info($code) {
+    if ($code === null) return ['label' => 'N/A', 'icon' => '☁️'];
+    $code = (int)$code;
+    switch ($code) {
+        case 0: return ['label' => 'Dégagé', 'icon' => '☀️'];
+        case 1: case 2: case 3: return ['label' => 'Nuageux', 'icon' => '🌤️'];
+        case 45: case 48: return ['label' => 'Brouillard', 'icon' => '🌫️'];
+        case 51: case 53: case 55:
+        case 61: case 63: case 65:
+        case 80: case 81: case 82: return ['label' => 'Pluie', 'icon' => '🌧️'];
+        case 71: case 73: case 75:
+        case 85: case 86: return ['label' => 'Neige', 'icon' => '❄️'];
+        case 95: case 96: case 99: return ['label' => 'Orage', 'icon' => '⛈️'];
+        default: return ['label' => 'Météo', 'icon' => '☁️'];
+    }
+}
+
+/** Envoie un ordre radio ; renvoie false si le script échoue ou si la passerelle ne répond pas */
+function send_shutter($master, $slave, $state) {
+    exec(escapeshellarg(dirname(__DIR__) . '/scripts/senditgw433.py') . ' ' . escapeshellarg($master) . ' ' . escapeshellarg($slave) . ' ' . $state . ' 2>&1', $output, $code);
+    if ($code !== 0) {
+        error_log("sendst.php: $master $slave $state -> " . (end($output) ?: "code $code"));
+    }
+    return $code === 0;
+}

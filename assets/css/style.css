@@ -58,9 +58,6 @@ body {
     flex: 1; 
 }
 
-/* --- TEXTE DE BASE POUR SOUS-TITRES --- */
-.text-ash { color: #bcaaa4; } /* Gris de cendre clair pour les textes secondaires */
-
 /* --- HEADER --- */
 .sha-header {
     display: flex; 
@@ -74,7 +71,6 @@ body {
     z-index: 1000;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
 }
-.sha-header-spacer { width: 35px; }
 .header-title {
     color: var(--orange); 
     font-weight: 900; 
@@ -337,76 +333,7 @@ body {
     .sidebar.active { right: 0; } 
 }
 
-/* --- VOLETS --- */
-.shutter-grid { 
-    display: grid; 
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); 
-    gap: 25px; 
-    padding: 10px; 
-}
-.shutter-card { 
-    background: var(--card); 
-    border-radius: 20px; 
-    padding: 25px; 
-    border: 1px solid var(--border); 
-    transition: all 0.3s ease; 
-}
-.central-card { 
-    border: 1px solid rgba(255, 145, 0, 0.4); 
-    box-shadow: 0 0 20px rgba(255, 145, 0, 0.1); 
-    max-width: 450px; 
-    margin: 0 auto 40px auto; 
-}
-.shutter-header { display: flex; align-items: center; gap: 15px; margin-bottom: 20px; }
-.roll-icon { 
-    width: 45px; 
-    height: 45px; 
-    background: url('assets/img/rollBW2.png') no-repeat center; 
-    background-size: contain; 
-    filter: brightness(1.2) sepia(0.1); 
-}
-.shutter-name { font-weight: 900; font-size: 1rem; color: #fff; text-transform: uppercase; }
-.shutter-sub { color: #bcaaa4; font-size: 0.6rem; font-weight: bold; text-transform: uppercase; }
 .control-row { display: flex; gap: 12px; width: 100%; }
-.btn-roll { 
-    flex: 1; 
-    border: none; 
-    padding: 12px 20px; 
-    border-radius: 10px; 
-    cursor: pointer; 
-    display: flex; 
-    align-items: center; 
-    justify-content: center; 
-    gap: 8px; 
-    font-weight: 900; 
-    font-size: 0.8rem; 
-    text-transform: uppercase; 
-    transition: 0.2s; 
-    color: #fff; 
-    min-width: 100px; 
-}
-.btn-up { background: #1b5e20; border-bottom: 4px solid #0d3d10; }
-.btn-down { background: #0d47a1; border-bottom: 4px solid #082d66; }
-.btn-roll:active { transform: translateY(2px); border-bottom-width: 0; margin-bottom: 4px; }
-.btn-roll.loading { opacity: 0.4; pointer-events: none; filter: grayscale(1); }
-.shutter-row { 
-    display: flex; 
-    align-items: center; 
-    justify-content: space-between; 
-    padding: 15px 20px; 
-    border-bottom: 1px solid var(--border); 
-    gap: 15px; 
-}
-.shutter-row:last-child { border-bottom: none; }
-.shutter-label { font-weight: 900; font-size: 0.85rem; color: #fff; flex-shrink: 0; }
-.shutter-controls { display: flex; gap: 10px; flex-grow: 1; max-width: 250px; }
-
-@media (max-width: 600px) {
-    .shutter-row { flex-direction: column; align-items: stretch; gap: 10px; padding: 15px; }
-    .shutter-label { text-align: center; font-size: 0.8rem; }
-    .shutter-controls { max-width: none; width: 100%; }
-    .btn-roll { padding: 15px 0; font-size: 0.85rem; }
-}
 
 /* =====================================================================
    🚀 NOUVEAU BLOC : SHA STROM GRID UTILITIES & INTEGRATION COCKPIT (V1.10)
@@ -774,11 +701,6 @@ body {
     transition: width 0.5s;
 }
 
-.task-badge {
-    background: #ff9800;
-    color: #fff;
-}
-
 .task-room-body {
     padding: 10px 20px;
 }
@@ -831,23 +753,11 @@ body {
 /* =====================================================================
    🧹 HAUSHALT : UI DES TÂCHES & RESPONSIVE MOBILE
    ===================================================================== */
-.task-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 15px;
-    padding: 10px;
-}
 
 .task-info {
     display: flex;
     flex-direction: column;
     flex-grow: 1;
-}
-
-.task-title-bar {
-    display: flex;
-    align-items: center;
 }
 
 .task-actions {
@@ -858,10 +768,6 @@ body {
 
 /* 📱 ADAPTATION MOBILE (Écrans < 768px) */
 @media (max-width: 768px) {
-    .task-row {
-        flex-direction: column;
-        align-items: flex-start; /* Aligne le texte à gauche */
-    }
     
     .task-actions {
         width: 100%;
@@ -878,10 +784,6 @@ body {
 /* 📱 ADAPTATION MOBILE (Écrans < 768px) */
 @media (max-width: 768px) {
     /* On surcharge les !important de la classe .dev-row */
-    .task-row {
-        flex-direction: column !important;
-        align-items: flex-start !important;
-    }
     
     .task-actions {
         width: 100% !important;
@@ -1036,7 +938,6 @@ body {
 .task-dev-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); min-height: 50px; width: 100%; box-sizing: border-box; }
 .task-label-wrapper { color: #eee; font-weight: bold; font-size: 0.95rem; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .task-label-text { word-break: break-word; line-height: 1.2; }
-.task-sub-info { font-size: 0.75rem; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .task-mini-bar-bg {
     width: 100%;
     height: 5px;
@@ -1084,27 +985,6 @@ body {
 /* =====================================================================
    ☁️ WEATHER HUB (weather.php)
    ===================================================================== */
-.weather-header-bar {
-    padding: 0 10px;
-    margin-bottom: 20px;
-}
-
-.weather-title-hub {
-    color: var(--text-ash);
-    font-size: 0.85rem;
-    text-transform: uppercase;
-    letter-spacing: 2px;
-    border-left: 3px solid var(--orange);
-    padding-left: 15px;
-    margin: 0;
-}
-
-.weather-delta {
-    color: #888;
-    font-weight: normal;
-    margin-left: 10px;
-    font-size: 0.75rem;
-}
 
 .weather-grid {
     display: grid;
@@ -1197,18 +1077,6 @@ body {
     margin-top: 2px;
 }
 
-.weather-section-subtitle {
-    padding: 0 10px;
-    margin: 25px 0 15px 0;
-}
-
-.weather-section-subtitle h3 {
-    color: var(--text-ash);
-    font-size: 0.8rem;
-    text-transform: uppercase;
-    letter-spacing: 1.5px;
-    margin: 0;
-}
 /* --- OPEN-METEO BANNER PLEINE LARGEUR (LISERÉ JAUNE A.S.H.E.S.) --- */
 .weather-card-full {
     margin-bottom: 25px;
@@ -1223,3 +1091,100 @@ body {
     border-top: 3px solid var(--green) !important;
     box-shadow: 0 6px 15px rgba(0, 230, 118, 0.08) !important;
 }
+
+/* --- COULEURS DE TEXTE --- */
+.text-green { color: var(--green); }
+.text-solar { color: var(--solar); }
+.text-accent { color: var(--accent); }
+
+/* --- EN-TÊTE & MENU --- */
+.header-spacer { width: 35px; }
+.menu-close { cursor: pointer; color: var(--orange); font-size: 1.8rem; }
+.sidebar ul li a.menu-accent { color: var(--orange); font-weight: 900; }
+.sidebar ul li a.menu-danger { color: var(--red); font-weight: 900; }
+
+/* --- ACCUEIL --- */
+.index-intro { margin-bottom: 30px; }
+.index-intro h2 { font-size: 0.8rem; letter-spacing: 2px; color: var(--text-ash); text-transform: uppercase; opacity: 0.8; }
+.room-title span.index-icon { margin-right: 10px; }
+.badge.index-temp { background: rgba(0, 230, 118, 0.08); color: var(--green); border: 1px solid rgba(0, 230, 118, 0.2); }
+.room-body.index-body { padding: 20px; min-height: 100px; display: flex; align-items: center; justify-content: center; }
+.index-count { text-align: center; color: var(--text-ash); }
+.index-count div { font-size: 0.6rem; font-weight: 900; text-transform: uppercase; letter-spacing: 1px; opacity: 0.7; }
+
+/* --- ROLLLÄDEN --- */
+.room-card.roll-central {
+    margin-bottom: 25px;
+    border: 1px solid rgba(255, 145, 0, 0.25);
+    border-top: 3px solid var(--orange);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    box-shadow: 0 8px 25px rgba(255, 145, 0, 0.05);
+}
+.roll-central .room-title { justify-content: center; color: var(--orange); text-shadow: 0 0 10px rgba(255, 145, 0, 0.15); }
+.roll-central-buttons { display: flex; gap: 15px; justify-content: center; }
+.roll-central-buttons .toggle-btn { min-width: 120px; padding: 10px; font-weight: bold; text-align: center; }
+.room-body.roll-body { padding: 10px 0; }
+.roll-row { padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; }
+.roll-row:not(:last-child) { border-bottom: 1px solid var(--border); }
+.roll-name { font-weight: 900; font-size: 0.85rem; padding-right: 15px; color: #fcfafa; }
+.roll-buttons { display: flex; gap: 10px; }
+.roll-buttons .toggle-btn { min-width: 80px; padding: 6px 12px; font-size: 0.8rem; font-weight: bold; text-align: center; }
+
+/* --- HAUSHALT : MESSAGES & DÉTAILS --- */
+.room-card.task-file-error { border: 2px solid var(--red); padding: 15px; margin-bottom: 20px; text-align: center; color: var(--red); }
+.room-title small.task-debt { color: var(--red); font-size: 0.75rem; }
+.goal-done { opacity: 0.6; }
+.goal-done .task-suggestion-label { text-decoration: line-through; }
+.task-details { font-size: 0.75rem; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* --- WETTER : BANDEAU & DÉTAIL DES SONDES --- */
+.weather-head-badges { display: flex; align-items: center; gap: 10px; }
+.weather-now { display: flex; justify-content: space-around; align-items: center; flex-wrap: wrap; gap: 15px; }
+.weather-now .temp-display { min-width: 220px; }
+.probe-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; width: 100%; }
+.probe-row { display: flex; justify-content: space-between; align-items: center; padding: 5px 10px; background: rgba(255, 255, 255, 0.04); border-radius: 6px; font-size: 0.85em; }
+.probe-name { font-weight: 600; opacity: 0.9; }
+.probe-name small { color: #e67e22; }
+.probe-values { display: flex; align-items: center; gap: 8px; }
+.probe-temp { font-weight: bold; color: #f5b041; }
+.probe-info { opacity: 0.8; }
+.probe-alert { color: #e67e22; font-weight: bold; }
+.probe-batt { font-size: 0.85em; opacity: 0.75; }
+
+/* --- STROM --- */
+.room-card.critical-box { border: 2px solid var(--red); padding: 20px; text-align: center; }
+.critical-box h3 { color: var(--red); margin-bottom: 10px; }
+.critical-box p { font-size: 0.85rem; color: #aaa; }
+.badge.machine-badge { font-size: 0.55rem; padding: 2px 5px; margin-left: 5px; }
+.badge.machine-badge-done { background: #27ae60; color: #fff; }
+.offline-note { color: var(--red); font-size: 0.55rem; }
+.room-card.strom-wide { grid-column: span 2; }
+.power-value { font-weight: 900; color: #eee; }
+.power-value.offline { color: var(--red); }
+.power-value small { color: #444; font-size: 0.6rem; }
+.room-card.strom-total {
+    margin-bottom: 25px;
+    border: 1px solid #ff980066;
+    border-top: 3px solid #ff9800;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+.strom-total .room-title { justify-content: center; color: #ff9800; }
+.strom-total-value { font-size: 2.8rem; font-weight: 900; line-height: 1; align-items: center; text-align: center; }
+.strom-total-value span { font-size: 1rem; color: #444; }
+.strom-gauge-first { margin-bottom: 15px; }
+.strom-gauge-head { display: flex; justify-content: space-between; margin-bottom: 5px; }
+.strom-gauge-label { font-size: 0.55rem; font-weight: 900; color: #555; text-transform: uppercase; }
+.strom-gauge-value { font-size: 0.8rem; font-weight: 900; }
+.strom-gauge-bar { height: 8px; background: #111; border-radius: 4px; overflow: hidden; border: 1px solid #222; }
+.strom-gauge-bar div { height: 100%; transition: width 0.5s; }
+.fill-green { background: var(--green); }
+.fill-solar { background: var(--solar); }
+.room-card.strom-counter { padding: 15px; text-align: center; border: 1px solid #ff980066; }
+.strom-counter-name { font-size: 0.55rem; font-weight: 900; color: #555; }
+.strom-counter-value { font-size: 1.4rem; font-weight: 900; }

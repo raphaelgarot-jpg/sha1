@@ -93,28 +93,19 @@ $goals_done = count(array_filter($goals, fn($g) => $g['done']));
 
 $gesamt_sauberkeit = $global_effort_accum > 0 ? round($global_score_accum / $global_effort_accum) : 100;
 
-if (!function_exists('get_task_status_color')) {
-    function get_task_status_color($score) {
-        if ($score <= 0) return 'var(--red)';
-        if ($score <= 25) return 'var(--orange)';
-        if ($score <= 50) return 'var(--yellow)';
-        return 'var(--green)';
-    }
-}
-
 $color_gesamt = get_task_status_color($gesamt_sauberkeit);
 ?>
 
 <div class="container">
     <?php if (load_tasks($tasks_file) === null): ?>
-        <div class="room-card" style="border: 2px solid var(--red); padding: 15px; margin-bottom: 20px; text-align: center; color: var(--red);">
+        <div class="room-card task-file-error">
             ⚠️ Fichier des tâches illisible. Les modifications sont bloquées ; copies de secours dans data/tasks_backups.
         </div>
     <?php endif; ?>
     <div class="room-card task-global-card" style="border-color: <?= $color_gesamt ?>; border-top-color: <?= $color_gesamt ?>;">
         <div class="task-global-header">
             <div class="room-title task-global-title" style="color: <?= $color_gesamt ?>;">
-                <span>🧹</span> GESAMTSAUBERKEIT <?= ($gesamt_sauberkeit < 0) ? '<small style="color: var(--red); font-size: 0.75rem;">(DETTE)</small>' : '' ?>
+                <span>🧹</span> GESAMTSAUBERKEIT <?= ($gesamt_sauberkeit < 0) ? '<small class="task-debt">(DETTE)</small>' : '' ?>
             </div>
             <div class="task-global-score" style="color: <?= $color_gesamt ?>;">
                 <?= $gesamt_sauberkeit ?> <small>%</small>
@@ -130,8 +121,8 @@ $color_gesamt = get_task_status_color($gesamt_sauberkeit);
             <span class="task-suggestions-title"><?= $goals_done === count($goals) ? '🎉 Objectifs du jour terminés !' : "🎯 Objectifs du jour ($goals_done/" . count($goals) . ') :' ?></span>
             <div class="task-suggestions-list">
                 <?php foreach ($goals as $goal): ?>
-                    <div class="task-suggestion-item"<?= $goal['done'] ? ' style="opacity: 0.6;"' : '' ?>>
-                        <span class="task-suggestion-label"<?= $goal['done'] ? ' style="text-decoration: line-through;"' : '' ?>><?= $goal['done'] ? '✅ ' : '' ?><?= htmlspecialchars($goal['label']) ?></span>
+                    <div class="task-suggestion-item<?= $goal['done'] ? ' goal-done' : '' ?>">
+                        <span class="task-suggestion-label"><?= $goal['done'] ? '✅ ' : '' ?><?= htmlspecialchars($goal['label']) ?></span>
                         <span class="task-suggestion-room">(<?= htmlspecialchars($goal['room']) ?>)</span>
                     </div>
                 <?php endforeach; ?>
@@ -209,7 +200,7 @@ $color_gesamt = get_task_status_color($gesamt_sauberkeit);
                                     <?php endif; ?>
                                 </span>
                                 <!-- SOUS-TITRE ÉPURÉ SANS BADGE DE POURCENTAGE BRUT -->
-                                <span style="font-size: 0.75rem; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                <span class="task-details">
                                     <span class="task-stars"><?= $effort_stars ?></span> | 🔄 <?= $display_val . $display_unit ?> | ⌛ <?= $days_elapsed ?>j
                                 </span>
                             </div>

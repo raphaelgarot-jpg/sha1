@@ -241,9 +241,9 @@ document.addEventListener('click', function(e) {
             if (currentState === 'OFF') {
                 if (!statusContainer.querySelector('.direct-dimmer-block')) {
                     const dimmerHtml = `
-                        <span class="direct-dimmer-block" style="display: inline-flex; align-items: center; gap: 8px;">
-                            <input type="range" min="0" max="100" value="100" style="width: 90px; accent-color: #ff9800; margin: 0; cursor: pointer;" oninput="this.nextElementSibling.innerText = this.value + '%'" onchange="sendOBKDimmer('${ip}', 'dimmer', this.value)">
-                            <span style="font-size: 0.7rem; font-weight: bold; color: #ff9800; min-width: 32px; text-align: right;">100%</span>
+                        <span class="direct-dimmer-block">
+                            <input type="range" min="0" max="100" value="100" class="dimmer-range" oninput="this.nextElementSibling.innerText = this.value + '%'" onchange="sendOBKDimmer('${ip}', 'dimmer', this.value)">
+                            <span class="dimmer-percent">100%</span>
                         </span>
                     `;
                     statusContainer.insertAdjacentHTML('beforeend', dimmerHtml);
@@ -562,6 +562,40 @@ document.addEventListener("click", function(e) {
         document.querySelectorAll('.ashes-glossary').forEach(el => el.classList.remove('active'));
     }
 });
+
+// ==========================================
+// COMPORTEMENT DE L'APPLICATION INSTALLÉE (IOS / PWA)
+// ==========================================
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+
+if (isIOS) {
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+            window.location.reload();
+        }
+    });
+}
+
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && typeof clearBadge === 'function') {
+        clearBadge();
+    }
+});
+
+if (("standalone" in window.navigator) && window.navigator.standalone) {
+    document.addEventListener("click", function(e) {
+        let element = e.target;
+        while (element && element.nodeName !== "A") {
+            element = element.parentNode;
+        }
+        if (element && element.href) {
+            if (element.href.indexOf(location.hostname) !== -1) {
+                e.preventDefault();
+                window.location.href = element.href;
+            }
+        }
+    }, false);
+}
 
 // ==========================================
 // PURGE DU CACHE IOS & SERVICE WORKER

@@ -1,6 +1,7 @@
 <?php
 ini_set('display_errors', 0);
 error_reporting(0);
+require_once dirname(__DIR__) . '/core/functions.php';
 
 $ip = $_SERVER["REMOTE_ADDR"] ?? '';
 $ipexpl = explode(".", $ip);
@@ -14,15 +15,6 @@ $ajax = isset($_GET['ajax']);
 // Un état absent ou invalide est refusé : "off" ouvre les volets, ce n'est pas une valeur par défaut sûre
 $state = is_string($state) ? strtolower($state) : '';
 $state_ok = in_array($state, ['on', 'off'], true);
-
-/** Envoie un ordre radio ; renvoie false si le script échoue ou si la passerelle ne répond pas */
-function send_shutter($master, $slave, $state) {
-    exec(escapeshellarg(__DIR__ . '/senditgw433.py') . ' ' . escapeshellarg($master) . ' ' . escapeshellarg($slave) . ' ' . $state . ' 2>&1', $output, $code);
-    if ($code !== 0) {
-        error_log("sendst.php: $master $slave $state -> " . (end($output) ?: "code $code"));
-    }
-    return $code === 0;
-}
 
 $error = null;
 if (!$state_ok) {

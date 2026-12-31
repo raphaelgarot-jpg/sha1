@@ -23,52 +23,20 @@ $rooms = parse_ini_file($config_path, true);
     <meta name="apple-mobile-web-app-title" content="A.S.H.E.S.">
     <link rel="apple-touch-icon" href="/assets/img/favicon.png">
     <link rel="apple-touch-icon-precomposed" href="/assets/img/favicon.png">
-    <link rel="manifest" href="/sha/manifest.json">
+    <link rel="manifest" href="/manifest.json">
     <title>A.S.H.E.S. v0.7</title>
 
     <link rel="icon" type="image/png" href="/assets/img/favicon.png">
     <link rel="stylesheet" href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/assets/css/style.css') ?>">
 
     <script src="core/functions.js?v=<?= filemtime(__DIR__ . '/core/functions.js') ?>"></script>
-    <script>
-        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-
-        if (isIOS) {
-            document.addEventListener("visibilitychange", () => {
-                if (document.visibilityState === "visible") {
-                    window.location.reload();
-                }
-            });
-        }
-
-        document.addEventListener("visibilitychange", () => {
-            if (document.visibilityState === "visible" && typeof clearBadge === 'function') {
-                clearBadge();
-            }
-        });
-
-        if (("standalone" in window.navigator) && window.navigator.standalone) {
-            document.addEventListener("click", function(e) {
-                let element = e.target;
-                while (element && element.nodeName !== "A") {
-                    element = element.parentNode;
-                }
-                if (element && element.href) {
-                    if (element.href.indexOf(location.hostname) !== -1) {
-                        e.preventDefault();
-                        window.location.href = element.href;
-                    }
-                }
-            }, false);
-        }
-    </script>
 </head>
 <body>
 
 <?php include("menu.php"); ?>
 
 <header class="sha-header">
-    <div style="width: 35px;"></div>
+    <div class="header-spacer"></div>
     <div class="header-title"><span class="ashes-glossary">A.S.H.E.S.</span> v0.7</div>
     <div class="hamburger-btn" onclick="toggleSHA()">
         <span></span><span></span><span></span>
