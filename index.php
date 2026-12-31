@@ -8,6 +8,7 @@ include("header.php");
     <a href="weather.php"  class="tile"><span class="tile-icon">☁️</span><span class="tile-label">Météo</span></a>
     <a href="heiz.php"     class="tile"><span class="tile-icon">🔥</span><span class="tile-label">Chauffage</span></a>
     <a href="strom.php"    class="tile"><span class="tile-icon">⚡</span><span class="tile-label">Électricité</span></a>
+    <a href="router.php"   class="tile"><span class="tile-icon">🌐</span><span class="tile-label">Réseau</span></a>
     <a href="task.php"   class="tile"><span class="tile-icon">🧹</span><span class="tile-label">Ménage</span></a>
     <a href="info.php"     class="tile"><span class="tile-icon">ℹ️</span><span class="tile-label">Info</span></a>
 </div>

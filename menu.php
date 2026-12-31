@@ -10,6 +10,7 @@
         <li><a href="weather.php"><span>☁️</span> MÉTÉO</a></li>
         <li><a href="heiz.php"><span>🔥</span> CHAUFFAGE</a></li>
         <li><a href="strom.php"><span>⚡</span> ÉLECTRICITÉ</a></li>
+        <li><a href="router.php"><span>🌐</span> RÉSEAU</a></li>
         <li><a href="task.php"><span>🧹</span> MÉNAGE</a></li>
         <li class="separator"></li>
         <li><a href="#" onclick="subscribeUser(); return false;" class="menu-accent"><span>🔔</span> NOTIFICATIONS</a></li>

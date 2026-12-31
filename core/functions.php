@@ -738,3 +738,277 @@ function send_shutter($master, $slave, $state) {
     }
     return $code === 0;
 }
+
+/* =====================================================================
+   🌐 RÉSEAU (router.php) : OpenWrt (ubus) et Zabbix (API), en lecture seule
+   ===================================================================== */
+
+/** Envoie plusieurs requêtes JSON en parallèle ; renvoie les réponses décodées (null en cas d'échec), mêmes clés */
+function post_json_parallel(array $requests, $timeout = 4) {
+    $multi = curl_multi_init();
+    $handles = [];
+    foreach ($requests as $key => $req) {
+        $h = curl_init($req['url']);
+        curl_setopt_array($h, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => json_encode($req['body']),
+            CURLOPT_HTTPHEADER => array_merge(['Content-Type: application/json'], $req['headers'] ?? []),
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 2,
+            CURLOPT_TIMEOUT => $timeout,
+        ]);
+        curl_multi_add_handle($multi, $h);
+        $handles[$key] = $h;
+    }
+    do {
+        $status = curl_multi_exec($multi, $running);
+        if ($running) curl_multi_select($multi, 0.5);
+    } while ($running && $status === CURLM_OK);
+
+    $results = [];
+    foreach ($handles as $key => $h) {
+        $results[$key] = json_decode((string)curl_multi_getcontent($h), true);
+        curl_multi_remove_handle($multi, $h);
+        curl_close($h);
+    }
+    curl_multi_close($multi);
+    return $results;
+}
+
+/** Interroge les routeurs OpenWrt. Une valeur "hints" à null signifie que le routeur n'a pas répondu. */
+function fetch_openwrt(array $router_ips, $user, $password) {
+    $ubus = fn($ip, $sid, $object, $method, $args) => [
+        'url'  => "http://$ip/ubus",
+        'body' => ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'call', 'params' => [$sid, $object, $method, $args ?: new stdClass()]]
+    ];
+
+    $logins = [];
+    foreach ($router_ips as $ip) {
+        $logins[$ip] = $ubus($ip, str_repeat('0', 32), 'session', 'login', ['username' => $user, 'password' => $password]);
+    }
+
+    $calls = [];
+    $routers = [];
+    foreach (post_json_parallel($logins) as $ip => $res) {
+        $sid = $res['result'][1]['ubus_rpc_session'] ?? null;
+        $routers[$ip] = ['reachable' => $res !== null, 'login' => $sid !== null, 'hints' => null, 'leases' => [], 'wifi' => []];
+        if ($sid === null) continue;
+        $calls["$ip|hints"]  = $ubus($ip, $sid, 'luci-rpc', 'getHostHints', []);
+        $calls["$ip|leases"] = $ubus($ip, $sid, 'luci-rpc', 'getDHCPLeases', []);
+        foreach (['phy0-ap0', 'phy1-ap0'] as $ap) {
+            $calls["$ip|$ap"] = $ubus($ip, $sid, "hostapd.$ap", 'get_clients', []);
+        }
+    }
+
+    foreach (post_json_parallel($calls) as $key => $res) {
+        [$ip, $what] = explode('|', $key);
+        $data = $res['result'][1] ?? null;
+        if (!is_array($data)) continue;
+        if ($what === 'hints') {
+            $routers[$ip]['hints'] = $data;
+        } elseif ($what === 'leases') {
+            $routers[$ip]['leases'] = $data['dhcp_leases'] ?? [];
+        } else {
+            foreach ($data['clients'] ?? [] as $mac => $client) {
+                $routers[$ip]['wifi'][strtoupper($mac)] = [
+                    'signal' => $client['signal'] ?? null,
+                    'band'   => ($data['freq'] ?? 0) >= 5000 ? '5 GHz' : '2,4 GHz'
+                ];
+            }
+        }
+    }
+    return $routers;
+}
+
+/** Hôtes surveillés par Zabbix, par IP : online (true/false/null), ping en ms, alertes. "error" explique une absence de données. */
+function fetch_zabbix($token, $server_ip = '') {
+    $api = fn($method, $params) => [
+        'url'     => 'http://zabbix-web:8080/api_jsonrpc.php',
+        'headers' => ['Authorization: Bearer ' . $token],
+        'body'    => ['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => $params]
+    ];
+    $res = post_json_parallel([
+        'hosts'    => $api('host.get', ['output' => ['hostid', 'name'], 'selectInterfaces' => ['ip', 'available'], 'filter' => ['status' => 0]]),
+        'items'    => $api('item.get', ['output' => ['hostid', 'key_', 'lastvalue', 'lastclock'], 'search' => ['key_' => 'icmpping'], 'startSearch' => true, 'monitored' => true]),
+        'triggers' => $api('trigger.get', ['output' => ['description'], 'expandDescription' => true, 'filter' => ['value' => 1], 'monitored' => true, 'skipDependent' => true, 'selectHosts' => ['hostid'], 'selectItems' => ['lastclock']])
+    ]);
+
+    if (!is_array($res['hosts'])) return ['error' => 'Zabbix ne répond pas', 'hosts' => []];
+    if (isset($res['hosts']['error'])) return ['error' => 'Zabbix refuse le jeton', 'hosts' => []];
+    if (empty($res['hosts']['result'])) return ['error' => "Zabbix ne montre aucun hôte : droit de lecture à donner à l'utilisateur ashes", 'hosts' => []];
+
+    $ping = [];
+    foreach ($res['items']['result'] ?? [] as $item) {
+        // Une mesure de plus de 15 minutes ne dit plus rien de l'état actuel
+        if (time() - (int)$item['lastclock'] > 900) continue;
+        $metric = strtok($item['key_'], '[');
+        if ($metric === 'icmpping') $ping[$item['hostid']]['up'] = (float)$item['lastvalue'] > 0;
+        if ($metric === 'icmppingsec') $ping[$item['hostid']]['ms'] = round((float)$item['lastvalue'] * 1000, 1);
+    }
+    $alerts = [];
+    foreach ($res['triggers']['result'] ?? [] as $trigger) {
+        // Une alerte dont les mesures se sont arrêtées reste active dans Zabbix : elle ne dit plus rien
+        if (time() - (int)max([0, ...array_column($trigger['items'] ?? [], 'lastclock')]) > 86400) continue;
+        foreach ($trigger['hosts'] ?? [] as $host) $alerts[$host['hostid']][] = $trigger['description'];
+    }
+
+    $hosts = [];
+    foreach ($res['hosts']['result'] as $host) {
+        $id = $host['hostid'];
+        foreach ($host['interfaces'] ?? [] as $if) {
+            // Zabbix se surveille lui-même par 127.0.0.1 : c'est le serveur
+            if (strpos($if['ip'], '127.') === 0) $if['ip'] = $server_ip;
+            // Seulement le réseau de la maison (Zabbix surveille aussi 8.8.8.8)
+            if (strpos($if['ip'], '192.168.') !== 0) continue;
+            $by_interface = ['1' => true, '2' => false][(string)$if['available']] ?? null;
+            $online = $ping[$id]['up'] ?? $by_interface;
+            $hosts[$if['ip']] = [
+                'name'   => $host['name'],
+                'online' => $online,
+                'ms'     => $online ? ($ping[$id]['ms'] ?? null) : null,
+                'alerts' => array_values(array_unique($alerts[$id] ?? []))
+            ];
+        }
+    }
+    return ['error' => null, 'hosts' => $hosts];
+}
+
+/** Données brutes du réseau, gardées 60 s : la page se rafraîchit toutes les 10 s */
+function get_network_raw(array $router_ips, $server_ip = '') {
+    $cache_file = dirname(__DIR__) . '/data/network_cache.json';
+    $old = file_exists($cache_file) ? json_decode((string)@file_get_contents($cache_file), true) : null;
+    if (is_array($old) && time() - ($old['time'] ?? 0) < 60) return $old;
+
+    $conf = @parse_ini_file(dirname(__DIR__) . '/config/app.conf', true) ?: [];
+    $raw = [
+        'time'    => time(),
+        'routers' => fetch_openwrt($router_ips, $conf['openwrt']['username'] ?? '', $conf['openwrt']['password'] ?? ''),
+        'zabbix'  => fetch_zabbix($conf['zabbix']['api_token'] ?? '', $server_ip)
+    ];
+    $tmp = $cache_file . '.' . uniqid() . '.tmp';
+    if (@file_put_contents($tmp, json_encode($raw)) !== false) @rename($tmp, $cache_file);
+    return $raw;
+}
+
+/** Noms donnés aux appareils dans home_structure.conf, par IP : "Cuisine : Frigo" */
+function get_config_labels_by_ip(array $rooms) {
+    $labels = [];
+    foreach ($rooms as $room => $data) {
+        if (in_array($room, ['System', 'Defaults']) || !is_array($data)) continue;
+        foreach (array_merge((array)($data['devices'] ?? []), (array)($data['pcs'] ?? [])) as $dev) {
+            $parts = array_map('trim', explode('|', (string)$dev));
+            $ip = $parts[1] ?? '';
+            $label = $parts[$parts[0] === 'klima' ? 4 : 3] ?? '';
+            if ($label !== '' && filter_var($ip, FILTER_VALIDATE_IP)) $labels[$ip][$room][] = $label;
+        }
+    }
+    return array_map(function($by_room) {
+        $texts = [];
+        foreach ($by_room as $room => $names) $texts[] = $room . ' : ' . implode(', ', array_unique($names));
+        return implode(' · ', $texts);
+    }, $labels);
+}
+
+/**
+ * Liste des appareils du réseau avec leur statut : online, offline ou unknown.
+ * En ligne = preuve directe (Wi-Fi connecté, message MQTT récent, routeur qui répond, ping Zabbix).
+ * Sans preuve ni avis de Zabbix, le statut reste inconnu : le routeur ne voit pas si un appareil câblé est éteint.
+ */
+function build_network_devices(array $raw, array $rooms, array $live_devices) {
+    $clean = fn($name) => preg_replace('/\.lan$/i', '', trim((string)$name));
+    $devices = [];
+
+    foreach ($raw['routers'] as $router_ip => $router) {
+        $is_main = $router_ip === array_key_first($raw['routers']);
+        foreach ($router['hints'] ?? [] as $mac => $hint) {
+            $mac = strtoupper($mac);
+            $ips = array_values(array_filter($hint['ipaddrs'] ?? [], fn($ip) => strpos($ip, '192.168.') === 0));
+            // Les autres routeurs ne servent qu'à compléter un nom ou une IP qui manque au principal
+            if (!$is_main && !isset($devices[$mac])) continue;
+            $d = $devices[$mac] ?? ['mac' => $mac, 'ips' => [], 'name' => '', 'ipv6' => false];
+            $d['ips'] = $d['ips'] ?: $ips;
+            $d['name'] = $d['name'] ?: $clean($hint['name'] ?? '');
+            $d['ipv6'] = $d['ipv6'] || ($is_main && !empty($hint['ip6addrs']));
+            $devices[$mac] = $d;
+        }
+        foreach ($router['leases'] as $lease) {
+            $mac = strtoupper($lease['macaddr'] ?? '');
+            if ($mac === '') continue;
+            $d = $devices[$mac] ?? ['mac' => $mac, 'ips' => [], 'name' => '', 'ipv6' => false];
+            $d['ips'] = $d['ips'] ?: [$lease['ipaddr']];
+            $d['name'] = $d['name'] ?: $clean($lease['hostname'] ?? '');
+            $devices[$mac] = $d;
+        }
+    }
+    foreach ($raw['routers'] as $router_ip => $router) {
+        foreach ($router['wifi'] as $mac => $wifi) {
+            $devices[$mac] = $devices[$mac] ?? ['mac' => $mac, 'ips' => [], 'name' => '', 'ipv6' => false];
+            // Un appareil qui change de borne peut apparaître deux fois : on garde le meilleur signal
+            if (($devices[$mac]['wifi']['signal'] ?? -999) < ($wifi['signal'] ?? -998)) {
+                $devices[$mac]['wifi'] = $wifi + ['router' => $router_ip];
+            }
+        }
+    }
+
+    // Hôtes de Zabbix absents du routeur ; s'il connaît leur nom sans IP, c'est le même appareil
+    $known_ips = array_merge([], ...array_values(array_column($devices, 'ips')));
+    $simplify = fn($name) => preg_replace('/[^a-z0-9]/', '', strtolower($name));
+    $no_ip_names = [];
+    foreach ($devices as $key => $d) {
+        if (!$d['ips'] && $d['name'] !== '') $no_ip_names[$simplify($d['name'])] = $key;
+    }
+    foreach ($raw['zabbix']['hosts'] as $ip => $host) {
+        if (in_array($ip, $known_ips, true)) continue;
+        $same = $no_ip_names[$simplify($host['name'])] ?? null;
+        if ($same !== null) {
+            $devices[$same]['ips'] = [$ip];
+        } else {
+            $devices["zabbix-$ip"] = ['mac' => '', 'ips' => [$ip], 'name' => $host['name'], 'ipv6' => false];
+        }
+    }
+
+    $labels = get_config_labels_by_ip($rooms);
+    // Prises, lumières et climatisations donnent signe de vie en continu : leur silence veut dire hors ligne
+    $talkative_ips = [];
+    foreach ($rooms as $data) {
+        foreach ((array)($data['devices'] ?? []) as $dev) {
+            $parts = array_map('trim', explode('|', (string)$dev));
+            if (in_array($parts[0], ['socket', 'light', 'light_p', 'klima'], true)) $talkative_ips[$parts[1] ?? ''] = true;
+        }
+    }
+    $list = [];
+    foreach ($devices as $d) {
+        // Traces sans nom, sans IP et sans Wi-Fi : rien d'utile à montrer
+        if (!$d['ips'] && $d['name'] === '' && empty($d['wifi'])) continue;
+
+        $d += ['wifi' => null, 'zabbix' => null, 'label' => ''];
+        $router_ok = false;
+        $mqtt_ok = false;
+        $silent = false;
+        foreach ($d['ips'] as $ip) {
+            // Le serveur qui affiche cette page est forcément en ligne
+            $router_ok = $router_ok || $ip === ($rooms['System']['ip_Serveur_1'] ?? null);
+            $silent = $silent || isset($talkative_ips[$ip]);
+            $d['zabbix'] = $d['zabbix'] ?? ($raw['zabbix']['hosts'][$ip] ?? null);
+            $d['label'] = $d['label'] ?: ($labels[$ip] ?? '');
+            $router_ok = $router_ok || !empty($raw['routers'][$ip]['reachable']);
+            $mqtt_ok = $mqtt_ok || abs(time() - ($live_devices[$ip]['last_seen'] ?? 0)) < 600;
+        }
+        $zabbix_online = $d['zabbix']['online'] ?? null;
+
+        if ($d['wifi'] || $router_ok || $mqtt_ok || $zabbix_online === true) {
+            $d['status'] = 'online';
+        } elseif ($zabbix_online === false || $silent || (!$d['ips'] && !$d['ipv6'])) {
+            // Sans aucune adresse, le routeur connaît seulement son nom : il n'est pas sur le réseau
+            $d['status'] = 'offline';
+        } else {
+            $d['status'] = 'unknown';
+        }
+        $d['name'] = $d['name'] ?: ($d['zabbix']['name'] ?? '');
+        $list[] = $d;
+    }
+
+    usort($list, fn($a, $b) => [empty($a['ips']), ip2long($a['ips'][0] ?? '0.0.0.0'), $a['name'], $a['mac']]
+                           <=> [empty($b['ips']), ip2long($b['ips'][0] ?? '0.0.0.0'), $b['name'], $b['mac']]);
+    return $list;
+}

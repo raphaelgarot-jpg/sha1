@@ -178,7 +178,7 @@ body {
 /* --- BANDEAU TUILES --- */
 .nav-tiles { 
     display: grid; 
-    grid-template-columns: repeat(7, 1fr); 
+    grid-template-columns: repeat(8, 1fr); 
     gap: 12px; 
     padding: 10px 0 20px; 
 }
@@ -1188,3 +1188,17 @@ body {
 .room-card.strom-counter { padding: 15px; text-align: center; border: 1px solid #ff980066; }
 .strom-counter-name { font-size: 0.55rem; font-weight: 900; color: #555; }
 .strom-counter-value { font-size: 1.4rem; font-weight: 900; }
+
+/* --- RÉSEAU (router.php) --- */
+.net-card { margin-bottom: 20px; }
+.net-notice { margin-bottom: 20px; padding: 12px 20px; color: var(--solar); font-size: 0.8rem; font-weight: 700; }
+.net-red { color: var(--red); }
+.net-grey { color: #bcaaa4; }
+.room-body.net-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 0 30px; padding: 10px 20px; }
+.dev-row.net-row { flex-direction: row; gap: 12px; }
+.net-main { min-width: 0; }
+.net-name { font-size: 0.85rem; font-weight: 700; color: #fff; overflow-wrap: anywhere; }
+.net-label { font-size: 0.75rem; color: var(--orange); }
+.net-sub { font-size: 0.7rem; color: #bcaaa4; overflow-wrap: anywhere; }
+.net-alert { font-size: 0.7rem; color: var(--solar); }
+.net-info { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; max-width: 45%; text-align: right; }
