@@ -99,6 +99,7 @@ Some house-specific rules live in code instead:
 
 - `daikin_daemon.py` is currently an older copy of the CUL heating daemon, not a Daikin client. It consumes the same `heiz_cmd.json` and writes the same `heiz_cul_out.json` as `maxcube_cul_daemon.py`, so the two containers compete. Nothing writes the `data/daikin.json` that `heiz.php` reads.
 - `maxcube_daemon.js` (and `heiz_out.json`) is the retired Node heating worker; its compose service is commented out. The README still describes it as current.
-- The README and `info.php` expect `sha_live.json` to be a symlink into `/dev/shm`. It is currently a regular file, because the cache builder's `os.replace()` replaces any symlink at that path.
+- `sha_live.json` is deliberately a regular file on the SSD. It used to be a symlink into `/dev/shm` to spare an SD card, so code comments still say "RAM"; do not move it back.
+- `info.php` is broken and parked for a later rewrite: it calls the undefined `get_device_architecture_status()`, so the page stops partway, and it still looks for the cache in `/dev/shm`.
 - A pre-commit hook (`.git/hooks/pre-commit`, not versioned) regenerates `data/version.txt`, shown in the footer. It must stay executable, or the version silently stops updating; `fix_rights.sh` skips `.git` for that reason.
 - `adb` is not installed in the containers, so Android/Fire TV control and state detection do not work there.

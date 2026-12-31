@@ -26,7 +26,7 @@ While this is a personal home architecture project, feel free to open an issue o
 
 ## 🚀 Overview & Architecture
 
-The A.S.H.E.S. architecture relies on **instantaneous refreshing with minimal latency (< 10ms)** without full page reloads. To preserve server SD cards / SSDs and avoid I/O bottlenecks, all real-time state management is handled in volatile RAM memory.
+The A.S.H.E.S. architecture relies on **instantaneous refreshing with minimal latency (< 10ms)** without full page reloads. Real-time state is shared through a single JSON cache file, written atomically by the Python workers and read by the PHP pages. It lives on the server's M.2 SSD (it used to be kept in RAM to spare the SD card).
 
 ```
    ┌─────────────────────────────────────────────────────────┐
@@ -42,8 +42,8 @@ The A.S.H.E.S. architecture relies on **instantaneous refreshing with minimal la
                                │ Atomic Write
                                ▼
    ┌─────────────────────────────────────────────────────────┐
-   │               Volatile RAM Cache (/dev/shm)             │
-   │               (data/sha_live.json - Symlink)            │
+   │                  Live JSON Cache (SSD)                  │
+   │                   (data/sha_live.json)                  │
    └───────────────────────────┬─────────────────────────────┘
                                │ Ultra-fast Read
                                ▼
@@ -75,7 +75,7 @@ The A.S.H.E.S. architecture relies on **instantaneous refreshing with minimal la
 
 ### 4. 🧹 Haushalt (Task Manager & Cleanliness Score)
 - **Dynamic Cleanliness Engine**: Room-by-room and global cleanliness score calculation (0% to 100%), calculated based on task effort level (1–5) and time elapsed against defined frequencies.
-- **Daily Targets**: Automated daily selection cached in RAM (`data/daily_tasks_cache.json`), balancing quick wins and heavier chores.
+- **Daily Targets**: Automated daily selection cached on disk (`data/daily_tasks_cache.json`), balancing quick wins and heavier chores.
 - **Modern Modal UI**: Add/edit tasks seamlessly without reloads, including manual updates of last-accomplished timestamps (`datetime-local`).
 
 ### 5. 🪟 Rollläden & ☁️ Wetter / CO2
@@ -95,13 +95,13 @@ sha/
 ├── assets/
 │   └── css/style.css        # Centralized styling (Ashes Theme / Charcoal & Orange)
 ├── core/
-│   ├── functions.php        # Backend engine (RAM calculations, AJAX handlers)
+│   ├── functions.php        # Backend engine (live cache access, AJAX handlers)
 │   └── functions.js         # Frontend engine (10s auto-refresh, Task modal, Event handlers)
 ├── config/
 │   ├── app.conf             # Sensitive config (MQTT, Auth, API) [NOT SYNCHRONIZED]
 │   └── home_structure.conf # Room hierarchy & device mapping [NOT SYNCHRONIZED]
 ├── data/
-│   ├── sha_live.json        # Symlink to volatile RAM (/dev/shm) [NOT SYNCHRONIZED]
+│   ├── sha_live.json        # Live device cache [NOT SYNCHRONIZED]
 │   └── tasks.json           # Household tasks database [NOT SYNCHRONIZED]
 ├── scripts/
 │   ├── sha_cache_builder.py # Python daemon listening to MQTT & pinging network
