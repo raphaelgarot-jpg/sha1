@@ -1,14 +1,16 @@
 #!/bin/bash
 
 # Configuration
-SOURCE="/var/www/html/sha"
-DEST="/var/www/html/sha/backup"
+SOURCE="$(dirname "$(dirname "$(realpath "$0")")")"
+# Hors du dossier web : les archives contiennent config/ (mots de passe, clés)
+DEST="$(realpath "$SOURCE/../..")/backup_sha"
 DATE_DAY=$(date +%Y-%m-%d)
 DATE_MONTH=$(date +%Y-%m)
 DATE_YEAR=$(date +%Y)
 
 # Créer le dossier backup s'il n'existe pas
 mkdir -p "$DEST"
+chmod 700 "$DEST"
 
 # 1. SAUVEGARDE QUOTIDIENNE
 # On compresse tout en excluant le dossier backup lui-même

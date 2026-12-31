@@ -11,10 +11,9 @@ $state = $_GET['state'] ?? '';
 $ajax = isset($_GET['ajax']);
 
 // 🟩 SÉCURITÉ : Whitelist stricte sur l'état pour bloquer toute injection Shell
-$state = strtolower($state);
-if (!in_array($state, ['on', 'off'], true)) {
-    $state = 'off';
-}
+// Un état absent ou invalide est refusé : "off" ouvre les volets, ce n'est pas une valeur par défaut sûre
+$state = is_string($state) ? strtolower($state) : '';
+$state_ok = in_array($state, ['on', 'off'], true);
 
 /** Envoie un ordre radio ; renvoie false si le script échoue ou si la passerelle ne répond pas */
 function send_shutter($master, $slave, $state) {
@@ -26,7 +25,9 @@ function send_shutter($master, $slave, $state) {
 }
 
 $error = null;
-if ($ipexpl[0] == 172 && $ipexpl[1] == 18) {
+if (!$state_ok) {
+    $error = 'Ungültiger Befehl';
+} elseif ($ipexpl[0] == 172 && $ipexpl[1] == 18) {
     if ($master === "all") {
         // Volet => pause avant l'envoi (secondes), pour ne pas mélanger les trames radio
         $shutters = ['2' => 0, '3' => 1, '4' => 2, '5' => 2];

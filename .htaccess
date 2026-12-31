@@ -4,7 +4,7 @@
 Options -Indexes
 
 # 2. Protection contre l'accès aux fichiers sensibles et scripts sources
-<FilesMatch "\.(conf|ini|log|sh|py|pem|key|sql|bak)$">
+<FilesMatch "\.(conf|ini|log|sh|py|pem|key|sql|bak|gz|md)$">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>
@@ -18,6 +18,9 @@ Options -Indexes
 <FilesMatch "^\.">
     Require all denied
 </FilesMatch>
+
+# 3b. Dossiers internes : aucune page ne les lit depuis le navigateur
+RedirectMatch 403 "/(backup|data|logs|node_modules|\.git)(/|$)"
 
 # 4. Forcer le type MIME pour le manifeste PWA (indispensable pour iOS/Android)
 AddType application/manifest+json .json
@@ -36,8 +39,8 @@ AddType application/manifest+json .json
 ErrorDocument 403 "<h1>ACCES RESTRAINT S.H.A.</h1>"
 
 # On vérifie si la vraie IP d'origine transmise par le proxy commence bien par 192.168.
+# Ne pas utiliser X-Forwarded-For : le proxy y conserve ce que le client a envoyé, donc n'importe qui peut le falsifier.
 SetEnvIf X-Real-IP "^192\.168\." local_access
-SetEnvIf X-Forwarded-For "^192\.168\." local_access
 
 Order Deny,Allow
 Deny from all
