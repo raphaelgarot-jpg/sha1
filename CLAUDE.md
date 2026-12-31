@@ -75,6 +75,8 @@ Daemons and pages communicate only through JSON files in `data/`:
 
 **Device control.** The JS posts to `steckdose.php`, and `handle_device_action()` in `core/functions.php` picks the protocol. It detects Shelly from the cached `mqtt_name`, before it looks at the posted `type`; `pc`, `android`, OpenBeken (`relay` starting with `obk`) and Tasmota HTTP follow in that order. Wake-on-LAN goes to a UDP relay on the host (port 9999), because containers cannot broadcast.
 
+**Shutters.** `scripts/sendst.php` runs `senditgw433.py`, which sends the UDP frame and then queries the 433 MHz gateway. Success means the gateway is reachable; the shutters give no feedback. A global "off" (open) deliberately skips channel D 1.
+
 **Daikin.** `daikin_daemon.py` uses the Onecta cloud API, which allows 200 requests per day including commands. It therefore polls every 15 minutes, plus once shortly after a command, and `heiz.php` shows a unit as offline after 40 minutes. In `home_structure.conf` a `klima` entry is `klima|ip|onecta_device_id|relay|label|icon`; `heiz.php` recognises the ID by its UUID format and the relay field is optional and unused. A failed command is reported in the unit's `error` field, since the page only knows the command was queued.
 
 **Pages.** Each page includes `header.php`, which loads `core/functions.php` and parses the house config into `$rooms`, and ends with `footer.php`. `startAutoRefresh()` re-fetches the whole page every 10 s and replaces the `innerHTML` of the first `.container`, so listeners and state attached to elements inside it are lost. The refresh pauses while `window.isTaskModalOpen` is true.

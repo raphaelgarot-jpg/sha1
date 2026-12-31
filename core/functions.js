@@ -204,14 +204,16 @@ function sendOBKDimmer(ip, action, value) {
 function sendRoll(master, slave, state, btn) {
     if (btn) btn.classList.add('loading');
     fetch(`scripts/sendst.php?master=${master}&slave=${slave}&state=${state}&return=rolladen&ajax=1`)
-    .then(response => {
+    .then(response => response.json())
+    .then(data => {
+        if (data.status !== 'success') throw new Error(data.message || "Kommunikationsfehler.");
         setTimeout(() => {
             if (btn) btn.classList.remove('loading');
         }, 500);
     })
     .catch(err => {
         if (btn) btn.classList.remove('loading');
-        console.error("Erreur SHA Roll:", err);
+        alert("❌ Rollladen: " + err.message);
     });
 }
 

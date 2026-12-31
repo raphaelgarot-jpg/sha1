@@ -11,32 +11,46 @@ $state = $_GET['state'] ?? '';
 $ajax = isset($_GET['ajax']);
 
 // 🟩 SÉCURITÉ : Whitelist stricte sur l'état pour bloquer toute injection Shell
-$allowed_states = ['on', 'off'];
-if (!in_array(strtolower($state), $allowed_states, true)) {
+$state = strtolower($state);
+if (!in_array($state, ['on', 'off'], true)) {
     $state = 'off';
 }
 
-if ($ipexpl[0] == 172 && $ipexpl[1] == 18) {
-    $safe_state = escapeshellarg($state);
-    if ($master === "all") {
-        // 🟩 CORRECTION : Échappement obligatoire de $state dans shell_exec
-        shell_exec("./senditgw433.py D 2 " . $safe_state . " > /dev/null 2>&1 &");
-        shell_exec("sleep 1 && ./senditgw433.py D 3 " . $safe_state . " > /dev/null 2>&1 &");
-        shell_exec("sleep 2 && ./senditgw433.py D 4 " . $safe_state . " > /dev/null 2>&1 &");
-        shell_exec("sleep 2 && ./senditgw433.py D 5 " . $safe_state . " > /dev/null 2>&1 &");
+/** Envoie un ordre radio ; renvoie false si le script échoue ou si la passerelle ne répond pas */
+function send_shutter($master, $slave, $state) {
+    exec(escapeshellarg(__DIR__ . '/senditgw433.py') . ' ' . escapeshellarg($master) . ' ' . escapeshellarg($slave) . ' ' . $state . ' 2>&1', $output, $code);
+    if ($code !== 0) {
+        error_log("sendst.php: $master $slave $state -> " . (end($output) ?: "code $code"));
+    }
+    return $code === 0;
+}
 
+$error = null;
+if ($ipexpl[0] == 172 && $ipexpl[1] == 18) {
+    if ($master === "all") {
+        // Volet => pause avant l'envoi (secondes), pour ne pas mélanger les trames radio
+        $shutters = ['2' => 0, '3' => 1, '4' => 2, '5' => 2];
         // Exclusion du canal D 1 lors d'une commande globale "off"
         if ($state !== 'off') {
-            shell_exec("sleep 2 && ./senditgw433.py D 1 " . $safe_state . " > /dev/null 2>&1 &");
+            $shutters['1'] = 2;
         }
     } else {
-        exec(__DIR__ . "/senditgw433.py " . escapeshellarg($master) . " " . escapeshellarg($slave) . " " . $safe_state);
+        $shutters = [$slave => 0];
     }
+
+    foreach ($shutters as $id => $pause) {
+        sleep($pause);
+        if (!send_shutter($master === "all" ? 'D' : $master, (string)$id, $state)) {
+            $error = '433-MHz-Gateway antwortet nicht';
+        }
+    }
+} else {
+    $error = 'Zugriff verweigert';
 }
 
 if ($ajax) {
     header('Content-Type: application/json');
-    echo json_encode(["status" => "success"]);
+    echo json_encode($error === null ? ["status" => "success"] : ["status" => "error", "message" => $error]);
     exit;
 }
 

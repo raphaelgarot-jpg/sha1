@@ -104,3 +104,15 @@ print ("message:", MESSAGE)
 sock = socket.socket(socket.AF_INET, # Internet
 socket.SOCK_DGRAM) # UDP
 sock.sendto(MESSAGE.encode(), (UDP_IP, UDP_PORT))
+
+# L'UDP ne signale pas les pertes : on vérifie ensuite que la passerelle répond.
+# Cela prouve qu'elle est joignable, pas que le volet a bougé (radio sans retour).
+sock.settimeout(1.5)
+for _ in range(2):
+	try:
+		sock.sendto(b"SEARCH HCGW", (UDP_IP, UDP_PORT))
+		if sock.recv(300).startswith(b"HCGW"):
+			sys.exit(0)
+	except OSError:
+		pass
+sys.exit("Passerelle 433 MHz injoignable")
