@@ -63,6 +63,7 @@ Daemons and pages communicate only through JSON files in `data/`:
 |---|---|---|
 | `sha_live.json` | `sha_cache_builder.py` | most pages, `sha_monitor.py` |
 | `sha_monitor_state_{wm,gs}.json` | `sha_monitor.py` | `strom.php` |
+| `sha_critical_state.json` | `sha_monitor.py` | itself, after a restart |
 | `heiz_cul_out.json` | CUL daemon | `heiz.php` |
 | `heiz_cmd.json` | `heiz.php` (via `handle_heating_action()`) | CUL daemon, which deletes it once read |
 | `daikin.json` | `daikin_daemon.py` | `heiz.php` |
@@ -84,6 +85,8 @@ Daemons and pages communicate only through JSON files in `data/`:
 **Daikin.** `daikin_daemon.py` uses the Onecta cloud API, which allows 200 requests per day including commands. It therefore polls every 15 minutes, plus once shortly after a command, and `heiz.php` shows a unit as offline after 40 minutes. In `home_structure.conf` a `klima` entry is `klima|ip|onecta_device_id|relay|label|icon`; `heiz.php` recognises the ID by its UUID format and the relay field is optional and unused. A failed command is reported in the unit's `error` field, since the page only knows the command was queued.
 
 **Appliances.** `sha_monitor.py` reports a cycle as finished only after the power has stayed under the threshold for `end_delay_seconds` (optional key in `app.conf`, 180 by default), because the washing machine often dips below it mid-cycle.
+
+**Critical devices.** Every minute `sha_monitor.py` also reads the hosts of the Zabbix group `Critique` (token from `[zabbix]` in `app.conf`) and sends one push when a host has been offline for 3 minutes. Missing or old measurements never count as offline, and a host already offline when first seen is not reported. Its result line is logged only when it changes.
 
 **Network page.** `router.php` merges the OpenWrt routers (`ip_routeur_*` in `[System]`, the first being the DHCP server) with Zabbix, both read-only, using `[openwrt]` and `[zabbix]` in `app.conf`. Raw data is cached for 60 s. A device is online only on direct evidence (Wi-Fi association, recent MQTT message, Zabbix ping); a silent wired device stays "Statut inconnu", because the router cannot tell whether it is off. Devices are matched to Zabbix hosts by IP. Routers remember devices long after they left, without a date, so `forget_absent_devices()` records when each MAC was last present and hides it after 7 days, unless Zabbix or `home_structure.conf` knows it.
 

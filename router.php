@@ -74,7 +74,7 @@ $group_info = [
             <?php foreach ($list as $d): ?>
             <div class="dev-row net-row">
                 <div class="net-main">
-                    <div class="net-name"><?= htmlspecialchars($d['name'] ?: ($d['label'] ?: 'Appareil sans nom')) ?></div>
+                    <div class="net-name"><?= htmlspecialchars($d['name'] ?: ($d['label'] ?: 'Appareil sans nom')) ?><?php if (!empty($d['zabbix']['critical'])): ?> <span title="Appareil critique : notification s'il passe hors ligne">⚡</span><?php endif; ?></div>
                     <?php if ($d['label'] && $d['name']): ?><div class="net-label"><?= htmlspecialchars($d['label']) ?></div><?php endif; ?>
                     <div class="net-sub"><?= htmlspecialchars(implode(' · ', array_filter([implode(', ', $d['ips']), $d['mac']]))) ?></div>
                     <?php foreach ($status === 'offline' ? [] : ($d['zabbix']['alerts'] ?? []) as $alert): // hors ligne : l'alerte répéterait le statut ?>

@@ -820,7 +820,7 @@ function fetch_openwrt(array $router_ips, $user, $password) {
     return $routers;
 }
 
-/** Hôtes surveillés par Zabbix, par IP : online (true/false/null), ping en ms, alertes. "error" explique une absence de données. */
+/** Hôtes surveillés par Zabbix, par IP : online (true/false/null), ping en ms, alertes, critical (groupe Critique). "error" explique une absence de données. */
 function fetch_zabbix($token, $server_ip = '') {
     $api = fn($method, $params) => [
         'url'     => 'http://zabbix-web:8080/api_jsonrpc.php',
@@ -828,7 +828,7 @@ function fetch_zabbix($token, $server_ip = '') {
         'body'    => ['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => $params]
     ];
     $res = post_json_parallel([
-        'hosts'    => $api('host.get', ['output' => ['hostid', 'name'], 'selectInterfaces' => ['ip', 'available'], 'filter' => ['status' => 0]]),
+        'hosts'    => $api('host.get', ['output' => ['hostid', 'name'], 'selectInterfaces' => ['ip', 'available'], 'selectHostGroups' => ['name'], 'filter' => ['status' => 0]]),
         'items'    => $api('item.get', ['output' => ['hostid', 'key_', 'lastvalue', 'lastclock'], 'search' => ['key_' => ['icmpping', 'ncalexa.sh']], 'searchByAny' => true, 'startSearch' => true, 'monitored' => true]),
         'triggers' => $api('trigger.get', ['output' => ['description'], 'expandDescription' => true, 'filter' => ['value' => 1], 'monitored' => true, 'skipDependent' => true, 'selectHosts' => ['hostid'], 'selectItems' => ['lastclock']])
     ]);
@@ -867,7 +867,9 @@ function fetch_zabbix($token, $server_ip = '') {
                 'name'   => $host['name'],
                 'online' => $online,
                 'ms'     => $online ? ($ping[$id]['ms'] ?? null) : null,
-                'alerts' => array_values(array_unique($alerts[$id] ?? []))
+                'alerts' => array_values(array_unique($alerts[$id] ?? [])),
+                // Même groupe que CRITICAL_GROUP dans sha_monitor.py, qui envoie les notifications
+                'critical' => in_array('Critique', array_column($host['hostgroups'] ?? [], 'name'), true)
             ];
         }
     }
@@ -1006,7 +1008,9 @@ function build_network_devices(array $raw, array $rooms, array $live_devices) {
         } else {
             $d['status'] = 'unknown';
         }
-        $d['name'] = $d['name'] ?: ($d['zabbix']['name'] ?? '');
+        // Le nom choisi dans Zabbix passe avant celui du routeur, sauf si l'hôte y porte seulement son IP
+        $zabbix_name = $d['zabbix']['name'] ?? '';
+        if ($zabbix_name !== '' && ($d['name'] === '' || !filter_var($zabbix_name, FILTER_VALIDATE_IP))) $d['name'] = $clean($zabbix_name);
         $list[] = $d;
     }
 
