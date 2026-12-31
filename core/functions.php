@@ -466,6 +466,17 @@ function get_sha_live_cache($cache_path = '/var/www/html/sha/data/sha_live.json'
 function handle_heating_action() {
     $cmd_file = dirname(__DIR__) . '/data/heiz_cmd.json';
 
+    // Climatisation Daikin : file d'ordres séparée, lue par daikin_daemon.py
+    if (isset($_GET['ajax_cmd']) && strpos($_GET['id'] ?? '', 'klima_') === 0) {
+        $ok = queue_daikin_command($_GET['fct'] ?? '', substr($_GET['id'], 6), $_GET['temp'] ?? '');
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        header('Content-Type: application/json');
+        echo json_encode(['success' => $ok, 'message' => $ok ? 'Ordre transmis au démon Daikin' : 'Ordre Daikin refusé']);
+        exit;
+    }
+
     // Interception des requêtes asynchrones AJAX
     if (isset($_GET['ajax_cmd'])) {
         $cmd = [
@@ -496,6 +507,20 @@ function handle_heating_action() {
         header("Location: heiz.php?update=1");
         exit;
     }
+}
+
+/**
+ * Dépose un ordre pour daikin_daemon.py (un fichier par ordre, pour n'en perdre aucun)
+ */
+function queue_daikin_command($fct, $id, $value) {
+    if (!in_array($fct, ['power', 'mode', 'temp'], true) || !preg_match('/^[0-9a-zA-Z-]+$/', $id)) {
+        return false;
+    }
+    $file = dirname(__DIR__) . '/data/daikin_cmd_' . sprintf('%.6f', microtime(true)) . '_' . bin2hex(random_bytes(3)) . '.json';
+    $cmd = ['fct' => $fct, 'id' => $id, 'value' => trim($value), 'timestamp' => time()];
+
+    // Écriture puis renommage : le démon ne voit jamais un fichier incomplet
+    return @file_put_contents($file . '.tmp', json_encode($cmd)) !== false && @rename($file . '.tmp', $file);
 }
 
 /**

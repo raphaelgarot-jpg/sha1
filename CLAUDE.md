@@ -36,6 +36,11 @@ python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" scripts/sha_cac
 # Python daemons do not reload: restart after editing
 docker restart sha-worker
 docker restart ashes_heating_worker_cul
+docker restart ashes_daikin_worker
+
+# Daikin: one-time OAuth login (interactive), then list units and their IDs
+python3 scripts/daikin.auth.py
+python3 scripts/daikin_daemon.py --list
 
 docker logs --tail 50 -f ashes_heating_worker_cul
 
@@ -58,6 +63,8 @@ Daemons and pages communicate only through JSON files in `data/`:
 | `sha_monitor_state_{wm,gs}.json` | `sha_monitor.py` | `strom.php` |
 | `heiz_cul_out.json` | CUL daemon | `heiz.php` |
 | `heiz_cmd.json` | `heiz.php` (via `handle_heating_action()`) | CUL daemon, which deletes it once read |
+| `daikin.json` | `daikin_daemon.py` | `heiz.php` |
+| `daikin_cmd_*.json` | `heiz.php` (via `queue_daikin_command()`), one file per command | `daikin_daemon.py`, which deletes them once read |
 | `weather.json` | `netatmo_fetch.py` | `weather.php`, `heiz.php`, `co2_check.php` |
 | `dimmer_states.json` | `handle_device_action()` | merged in by `get_sha_live_cache()` |
 | `tasks.json` | `handle_task_ajax_request()` | `task.php` |
@@ -67,6 +74,8 @@ Daemons and pages communicate only through JSON files in `data/`:
 **Live cache.** `sha_cache_builder.py` subscribes to `#` and dispatches on topic shape: Govee BLE, then Tasmota (`tele/`, `stat/`), then OpenBeken / Shelly Gen1, then Shelly Gen2+. Entries in `devices` are keyed by **IP**, except Govee sensors, which are keyed by **MAC**. For most devices the IP is learned from payloads or from a `192_168_x_y` fragment in the MQTT name, so a device missing from the cache is often an IP-resolution problem. Entries expire after 600 s, and pages use the same limit to show a device as offline. Most exceptions in this file are silently swallowed.
 
 **Device control.** The JS posts to `steckdose.php`, and `handle_device_action()` in `core/functions.php` picks the protocol. It detects Shelly from the cached `mqtt_name`, before it looks at the posted `type`; `pc`, `android`, OpenBeken (`relay` starting with `obk`) and Tasmota HTTP follow in that order. Wake-on-LAN goes to a UDP relay on the host (port 9999), because containers cannot broadcast.
+
+**Daikin.** `daikin_daemon.py` uses the Onecta cloud API, which allows 200 requests per day including commands. It therefore polls every 15 minutes, plus once shortly after a command, and `heiz.php` shows a unit as offline after 40 minutes. In `home_structure.conf` a `klima` entry is `klima|ip|onecta_device_id|relay|label|icon`; `heiz.php` recognises the ID by its UUID format and the relay field is optional and unused. A failed command is reported in the unit's `error` field, since the page only knows the command was queued.
 
 **Pages.** Each page includes `header.php`, which loads `core/functions.php` and parses the house config into `$rooms`, and ends with `footer.php`. `startAutoRefresh()` re-fetches the whole page every 10 s and replaces the `innerHTML` of the first `.container`, so listeners and state attached to elements inside it are lost. The refresh pauses while `window.isTaskModalOpen` is true.
 
@@ -97,7 +106,6 @@ Some house-specific rules live in code instead:
 
 ## Known traps
 
-- `daikin_daemon.py` is currently an older copy of the CUL heating daemon, not a Daikin client. It consumes the same `heiz_cmd.json` and writes the same `heiz_cul_out.json` as `maxcube_cul_daemon.py`, so the two containers compete. Nothing writes the `data/daikin.json` that `heiz.php` reads.
 - `maxcube_daemon.js` (and `heiz_out.json`) is the retired Node heating worker; its compose service is commented out. The README still describes it as current.
 - `sha_live.json` is deliberately a regular file on the SSD. It used to be a symlink into `/dev/shm` to spare an SD card, so code comments still say "RAM"; do not move it back.
 - `info.php` is broken and parked for a later rewrite: it calls the undefined `get_device_architecture_status()`, so the page stops partway, and it still looks for the cache in `/dev/shm`.

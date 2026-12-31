@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 S.H.A. 2026 - Initialiseur OAuth2 Daikin Onecta
-Fichier : /opt/zabbix-docker/apps/sha/scripts/daikin_auth.py
+Fichier : /opt/zabbix-docker/apps/sha/scripts/daikin.auth.py
 - Génère l'URL d'autorisation officielle Daikin Onecta.
 - Échange le code d'autorisation contre le premier refresh_token et access_token.
 - Enregistre les jetons dans config/daikin_tokens.json.
@@ -50,7 +50,7 @@ def main():
     auth_link = (
         f"{AUTH_URL}?response_type=code"
         f"&client_id={client_id}"
-        f"&redirect_uri={redirect_uri}"
+        f"&redirect_uri={requests.utils.quote(redirect_uri, safe='')}"
         f"&scope={requests.utils.quote(scope)}"
     )
     
@@ -88,6 +88,7 @@ def main():
             os.makedirs(os.path.dirname(TOKEN_FILE), exist_ok=True)
             with open(TOKEN_FILE, 'w', encoding='utf-8') as f:
                 json.dump(tokens, f, indent=4)
+            os.chmod(TOKEN_FILE, 0o600)
             print(f"✅ Succès ! Les jetons ont été enregistrés dans : {TOKEN_FILE}")
             print("👉 Tu peux maintenant démarrer le démon (scripts/daikin_daemon.py).\n")
         else:

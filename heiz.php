@@ -136,11 +136,22 @@ if (is_array($weather_raw)) {
                             'icon'  => $icon
                         ];
                     } elseif ($type === 'klima' && count($parts) >= 2) {
+                        // Format : klima|ip|id_daikin|relais|label|icone (relais facultatif, ip conservée pour le monitoring)
+                        $parts = array_map('trim', $parts);
+                        $uuids = preg_grep('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i', $parts);
+                        $k_id = $uuids ? strtolower(reset($uuids)) : $parts[1];
+
+                        // Champs restants après le type, l'IP et l'identifiant
+                        $rest = array_values(array_diff_key($parts, $uuids, [0 => 1], ($uuids && key($uuids) === 1) ? [] : [1 => 1]));
+                        $relay = '1';
+                        if (count($rest) >= 3 || ($rest && ($rest[0] === '' || is_numeric($rest[0])))) {
+                            $relay = array_shift($rest);
+                        }
                         $room_klimas[] = [
-                            'uuid'  => trim($parts[1]),
-                            'relay' => trim($parts[2] ?? '1'),
-                            'label' => trim($parts[3] ?? 'Klimaanlage'),
-                            'icon'  => trim($parts[4] ?? '❄️')
+                            'uuid'  => $k_id,
+                            'relay' => $relay,
+                            'label' => $rest[0] ?? 'Klimaanlage',
+                            'icon'  => $rest[1] ?? '❄️'
                         ];
                     }
                 }
@@ -268,13 +279,20 @@ if (is_array($weather_raw)) {
                         $k_uuid = $klima['uuid'];
                         $k_dev = $daikin_live[$k_uuid] ?? null;
 
-                        $is_online = ($k_dev !== null && abs(time() - ($k_dev['last_seen'] ?? 0)) < 600);
+                        // Relevé toutes les 15 min (quota de l'API Daikin) : hors ligne après 2 relevés manqués
+                        $is_online = ($k_dev !== null && !empty($k_dev['online']) && abs(time() - ($k_dev['last_seen'] ?? 0)) < 2400);
                         $k_state = strtoupper($k_dev['state'] ?? 'OFF');
                         $is_on = ($k_state === 'ON');
 
                         $k_ist = $k_dev['room_temp'] ?? '--';
+                        $k_has_soll = isset($k_dev['soll']); // Pas de consigne en déshumidification / ventilation
                         $k_soll = floatval($k_dev['soll'] ?? 21.0);
-                        $k_mode = strtoupper($k_dev['mode'] ?? ($is_on ? 'COOL' : 'OFF'));
+                        $k_min = floatval($k_dev['min'] ?? 16.0);
+                        $k_max = floatval($k_dev['max'] ?? 30.0);
+                        $k_mode_names = ['heating' => 'CHAUFFAGE', 'cooling' => 'CLIM', 'auto' => 'AUTO', 'dry' => 'DÉSHUM.', 'fanOnly' => 'VENTIL.'];
+                        $k_mode_raw = $k_dev['mode'] ?? '';
+                        $k_mode = $k_mode_names[$k_mode_raw] ?? strtoupper($k_mode_raw);
+                        $k_error = $k_dev['error'] ?? (!empty($k_dev['fault']) ? "Défaut signalé par l'unité" : null);
 
                         $k_status_color = $is_on ? 'var(--green)' : '#8e7d7b';
                         if (!$is_online) $k_status_color = 'var(--red)';
@@ -299,6 +317,12 @@ if (is_array($weather_raw)) {
                                 </div>
                             <?php endif; ?>
 
+                            <?php if ($is_online && $k_error): ?>
+                                <div style="font-size: 0.65rem; color: var(--red); padding: 5px 10px; text-align: center; font-weight: 700;">
+                                    ⚠️ <?= htmlspecialchars($k_error) ?>
+                                </div>
+                            <?php endif; ?>
+
                             <div class="display-box-temp" <?= !$is_online ? 'style="opacity: 0.6;"' : '' ?>>
                                 <div class="temp-segment">
                                     <div class="label-min-temp">IST (PIÈCE)</div>
@@ -306,20 +330,26 @@ if (is_array($weather_raw)) {
                                 </div>
                                 <div class="temp-segment">
                                     <div class="label-min-temp">CONSIGNE</div>
-                                    <div class="val-soll"><?= number_format($k_soll, 1); ?>°</div>
+                                    <div class="val-soll"><?= $k_has_soll ? number_format($k_soll, 1) . '°' : '--' ?></div>
                                 </div>
                             </div>
 
-                            <div class="control-row" style="display: flex; gap: 8px; align-items: center;">
-                                <select class="select-sha-temp" <?php if(!$is_online) echo 'disabled'; ?>>
-                                    <?php for($i = 16.0; $i <= 30.0; $i += 0.5):
+                            <div class="control-row" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                                <select class="select-sha-temp" onchange="setKlimaMode('klima_<?= $k_uuid; ?>', this)" <?php if(!$is_online) echo 'disabled'; ?>>
+                                    <?php foreach (($k_dev['modes'] ?? []) as $m): ?>
+                                        <option value="<?= htmlspecialchars($m) ?>" <?= $m === $k_mode_raw ? 'selected' : '' ?>><?= htmlspecialchars($k_mode_names[$m] ?? strtoupper($m)) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+
+                                <select class="select-sha-temp" <?php if(!$is_online || !$k_has_soll) echo 'disabled'; ?>>
+                                    <?php for($i = $k_min; $i <= $k_max; $i += 0.5):
                                         $v = number_format($i, 1, '.', '');
                                         $sel = (abs((float)$v - (float)$k_soll) < 0.1) ? 'selected' : '';
                                         echo "<option value='$v' $sel>$v °C</option>";
                                     endfor; ?>
                                 </select>
                                 
-                                <button type="button" onclick="setRoomTemperature('klima_<?= $k_uuid; ?>', this.previousElementSibling.value, event)" class="btn-ok-temp" <?php if(!$is_online) echo 'disabled'; ?>>OK</button>
+                                <button type="button" onclick="setRoomTemperature('klima_<?= $k_uuid; ?>', this.previousElementSibling.value, event)" class="btn-ok-temp" <?php if(!$is_online || !$k_has_soll) echo 'disabled'; ?>>OK</button>
 
                                 <button type="button" 
                                         class="toggle-btn <?= $is_on ? 'btn-on' : 'btn-off' ?>" 

@@ -79,10 +79,12 @@ function initDeviceToggles() {
         formData.append('type', type);        
         formData.append('mqtt_name', mqtt_name); 
 
-        fetch('steckdose.php', {
-            method: 'POST',
-            body: formData
-        })
+        // La climatisation passe par la file d'ordres de heiz.php
+        var request = (type === 'klima')
+            ? fetch(`heiz.php?ajax_cmd=1&fct=power&id=klima_${ip}&temp=${nextAction}`)
+            : fetch('steckdose.php', { method: 'POST', body: formData });
+
+        request
         .then(response => {
             if (!response.ok) throw new Error("HTTP-Fehler " + response.status);
             return response.text();
@@ -99,7 +101,7 @@ function initDeviceToggles() {
             }
 
             if (data.success) {
-                updateDeviceUI(btn, devRow, data.new_state);
+                updateDeviceUI(btn, devRow, data.new_state || nextAction);
             } else {
                 alert("❌ Fehlgeschlagen: " + (data.message || "Kommunikationsfehler."));
             }
@@ -272,6 +274,17 @@ function setRoomTemperature(rfId, tempValue, event) {
             btn.innerText = "❌";
             console.error("Erreur d'envoi de consigne :", err);
         });
+}
+
+function setKlimaMode(id, select) {
+    select.disabled = true;
+    fetch(`heiz.php?ajax_cmd=1&fct=mode&id=${id}&temp=${encodeURIComponent(select.value)}`)
+        .then(res => res.json())
+        .then(data => {
+            if (!data.success) throw new Error(data.message);
+        })
+        .catch(err => alert("❌ Mode non transmis : " + err.message))
+        .finally(() => { select.disabled = false; });
 }
 
 function triggerRoomBoost(rfId, event) {
