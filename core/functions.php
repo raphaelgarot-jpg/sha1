@@ -938,6 +938,7 @@ function build_network_devices(array $raw, array $rooms, array $live_devices) {
             $d = $devices[$mac] ?? ['mac' => $mac, 'ips' => [], 'name' => '', 'ipv6' => false];
             $d['ips'] = $d['ips'] ?: [$lease['ipaddr']];
             $d['name'] = $d['name'] ?: $clean($lease['hostname'] ?? '');
+            $d['lease'] = true;
             $devices[$mac] = $d;
         }
     }
@@ -1012,4 +1013,39 @@ function build_network_devices(array $raw, array $rooms, array $live_devices) {
     usort($list, fn($a, $b) => [empty($a['ips']), ip2long($a['ips'][0] ?? '0.0.0.0'), $a['name'], $a['mac']]
                            <=> [empty($b['ips']), ip2long($b['ips'][0] ?? '0.0.0.0'), $b['name'], $b['mac']]);
     return $list;
+}
+
+/**
+ * Retire les appareils partis depuis plus de $max_days jours : les routeurs gardent leur trace sans dire
+ * quand ils les ont vus, donc la date est notée ici, par MAC. Un bail DHCP en cours compte comme un passage.
+ * Les appareils connus de Zabbix ou de home_structure.conf restent toujours affichés.
+ */
+function forget_absent_devices(array $devices, $max_days = 7, $seen_file = null) {
+    $seen_file = $seen_file ?? dirname(__DIR__) . '/data/network_seen.json';
+    $old = file_exists($seen_file) ? json_decode((string)@file_get_contents($seen_file), true) : null;
+    $old = is_array($old) ? $old : [];
+    $seen = $old;
+    $now = time();
+    $kept = [];
+
+    foreach ($devices as $d) {
+        $mac = $d['mac'];
+        if ($mac !== '') {
+            $present = $d['status'] === 'online' || !empty($d['lease']);
+            // Précision de 10 minutes, pour ne pas réécrire le fichier à chaque rafraîchissement
+            if (!isset($seen[$mac]) || ($present && $now - $seen[$mac] > 600)) $seen[$mac] = $now;
+            $known = $d['zabbix'] || $d['label'] !== '';
+            if (!$present && !$known && $now - $seen[$mac] > $max_days * 86400) continue;
+        }
+        $kept[] = $d;
+    }
+
+    // Les MAC que les routeurs ont oubliées aussi ne servent plus après un mois
+    $listed = array_flip(array_column($devices, 'mac'));
+    $seen = array_filter($seen, fn($time, $mac) => isset($listed[$mac]) || $now - $time < 30 * 86400, ARRAY_FILTER_USE_BOTH);
+    if ($seen !== $old) {
+        $tmp = $seen_file . '.' . uniqid() . '.tmp';
+        if (@file_put_contents($tmp, json_encode($seen)) !== false) @rename($tmp, $seen_file);
+    }
+    return $kept;
 }

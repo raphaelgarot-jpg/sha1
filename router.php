@@ -9,6 +9,7 @@ foreach ($rooms['System'] ?? [] as $key => $value) {
 
 $network = get_network_raw($router_ips, $rooms['System']['ip_Serveur_1'] ?? '');
 $devices = build_network_devices($network, $rooms, get_sha_live_cache()['devices'] ?? []);
+$devices = forget_absent_devices($devices);
 
 $groups = ['offline' => [], 'online' => [], 'unknown' => []];
 $names_by_ip = [];

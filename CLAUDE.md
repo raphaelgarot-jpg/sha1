@@ -69,6 +69,7 @@ Daemons and pages communicate only through JSON files in `data/`:
 | `daikin_cmd_*.json` | `heiz.php` (via `queue_daikin_command()`), one file per command | `daikin_daemon.py`, which deletes them once read |
 | `weather.json` | `netatmo_fetch.py` | `weather.php`, `heiz.php`, `co2_check.php` |
 | `network_cache.json` | `get_network_raw()` | `router.php` |
+| `network_seen.json` | `forget_absent_devices()` | `router.php` |
 | `dimmer_states.json` | `handle_device_action()` | merged in by `get_sha_live_cache()` |
 | `tasks.json` | `handle_task_ajax_request()` | `task.php` |
 
@@ -84,7 +85,7 @@ Daemons and pages communicate only through JSON files in `data/`:
 
 **Appliances.** `sha_monitor.py` reports a cycle as finished only after the power has stayed under the threshold for `end_delay_seconds` (optional key in `app.conf`, 180 by default), because the washing machine often dips below it mid-cycle.
 
-**Network page.** `router.php` merges the OpenWrt routers (`ip_routeur_*` in `[System]`, the first being the DHCP server) with Zabbix, both read-only, using `[openwrt]` and `[zabbix]` in `app.conf`. Raw data is cached for 60 s. A device is online only on direct evidence (Wi-Fi association, recent MQTT message, Zabbix ping); a silent wired device stays "Statut inconnu", because the router cannot tell whether it is off. Devices are matched to Zabbix hosts by IP.
+**Network page.** `router.php` merges the OpenWrt routers (`ip_routeur_*` in `[System]`, the first being the DHCP server) with Zabbix, both read-only, using `[openwrt]` and `[zabbix]` in `app.conf`. Raw data is cached for 60 s. A device is online only on direct evidence (Wi-Fi association, recent MQTT message, Zabbix ping); a silent wired device stays "Statut inconnu", because the router cannot tell whether it is off. Devices are matched to Zabbix hosts by IP. Routers remember devices long after they left, without a date, so `forget_absent_devices()` records when each MAC was last present and hides it after 7 days, unless Zabbix or `home_structure.conf` knows it.
 
 **Shared code.** PHP functions belong in `core/functions.php`, JS in `core/functions.js` and styles in `assets/css/style.css`; only values computed in PHP stay in `style=` attributes. `heiz.php`, `info.php` and the HARD SCAN overlay have not been converted yet.
 
