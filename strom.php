@@ -228,7 +228,9 @@ foreach ($rooms as $name => $data) {
 $gesamt_conso = max(0, $v_haus + $solar_watt);
 $einspeisung = max(0, -$v_haus);
 $abdeckung = ($gesamt_conso > 0) ? min(round(($sum_rooms_consumption / $gesamt_conso) * 100), 100) : 0;
-$autarkie = ($v_haus > 0) ? min(round(($solar_watt / $gesamt_conso) * 100), 100) : (($solar_watt > 0) ? 100 : 0);
+// Sans compteur principal, l'autarcie est inconnue (0 W passerait pour 100 %)
+$haus_online = isset($tas_cache[$sys['ip_verteiler_haus']]);
+$autarkie = !$haus_online ? null : (($v_haus > 0) ? min(round(($solar_watt / $gesamt_conso) * 100), 100) : (($solar_watt > 0) ? 100 : 0));
 ?>
 
 <div class="container">
@@ -252,10 +254,10 @@ $autarkie = ($v_haus > 0) ? min(round(($solar_watt / $gesamt_conso) * 100), 100)
         <div>
             <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
                 <div style="font-size: 0.55rem; font-weight: 900; color: #555; text-transform: uppercase;">Autarkie (Solar)</div>
-                <div style="font-size: 0.8rem; font-weight: 900; color: var(--solar);"><?= $autarkie ?>%</div>
+                <div style="font-size: 0.8rem; font-weight: 900; color: var(--solar);"><?= $autarkie ?? '--' ?>%</div>
             </div>
             <div style="height: 8px; background: #111; border-radius: 4px; overflow: hidden; border: 1px solid #222;">
-                <div style="width: <?= $autarkie ?>%; background: var(--solar); height:100%; transition: width 0.5s;"></div>
+                <div style="width: <?= $autarkie ?? 0 ?>%; background: var(--solar); height:100%; transition: width 0.5s;"></div>
             </div>
         </div>
     </div>

@@ -67,7 +67,7 @@ def update_device_cache(key, power=None, state=None, channel=None, dimmer=None, 
     if key not in cached_devices:
         cached_devices[key] = {
             "power": 0.0, "state": "OFF", "channels": {}, "channel_states": {}, 
-            "dimmer": 100, "temperature": None, "humidity": None, "battery": None, "last_seen": now
+            "dimmer": None, "temperature": None, "humidity": None, "battery": None, "last_seen": now
         }
 
     if mqtt_name is not None:
@@ -254,6 +254,9 @@ def on_message(client, userdata, msg):
                     try:
                         if ("emeter" in parts or "light" in parts) and topic.endswith("/power"):
                             update_device_cache(ip, power=float(payload_str), channel=parts[3])
+                        elif "light" in parts and topic.endswith("/status"):
+                            # Luminosité réelle du Shelly Dimmer, même réglée depuis le mur ou l'appli
+                            update_device_cache(ip, dimmer=json.loads(payload_str).get("brightness"))
                         elif "relay" in parts:
                             update_device_cache(ip, state=payload_str, channel=parts[3])
                     except: pass

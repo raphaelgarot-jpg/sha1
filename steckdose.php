@@ -70,11 +70,11 @@ if (is_array($rooms)) {
                 $icon = $parts[4] ?? ($defaults[$type === 'light_p' ? 'light' : $type] ?? '💡');
 
                 // 🟩 [A.S.H.E.S. MOD] COUPLAGE PERSISTANT DU DIMMER
-                // On cherche d'abord 'brightness' (sauvegarde PHP locale), puis 'dimmer' (Python MQTT), fallback à 100
-                if (isset($dev_data['brightness'])) {
-                    $current_dimmer = intval($dev_data['brightness']);
-                } elseif (isset($dev_data['dimmer'])) {
+                // On cherche d'abord 'dimmer' (valeur réelle, Python MQTT), puis 'brightness' (sauvegarde PHP locale), fallback à 100
+                if (isset($dev_data['dimmer'])) {
                     $current_dimmer = intval($dev_data['dimmer']);
+                } elseif (isset($dev_data['brightness'])) {
+                    $current_dimmer = intval($dev_data['brightness']);
                 } else {
                     $current_dimmer = 100;
                 }

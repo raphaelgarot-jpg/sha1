@@ -374,15 +374,8 @@ function get_sha_live_cache($cache_path = '/var/www/html/sha/data/sha_live.json'
             if (isset($live_data['devices'][$device_ip])) {
                 // Si l'appareil existe déjà dans le cache live, on lui ajoute la clé brightness
                 $live_data['devices'][$device_ip]['brightness'] = $brightness;
-            } else {
-                // S'il n'est pas encore apparu, on l'initialise proprement
-                $live_data['devices'][$device_ip] = [
-                    'mqtt_name' => '',
-                    'power' => 0,
-                    'brightness' => $brightness,
-                    'last_seen' => time()
-                ];
             }
+            // Sinon il est hors ligne : ne pas l'inventer, la page l'affiche comme tel
         }
     }
     
