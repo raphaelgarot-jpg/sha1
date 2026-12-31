@@ -19,45 +19,9 @@ if (file_exists($daily_cache_file)) {
     }
 }
 
-if (empty($todays_suggestions) && file_exists($tasks_file)) {
-    $all_tasks = json_decode(file_get_contents($tasks_file), true);
-    $flat_tasks = [];
-
-    foreach ($all_tasks as $room => $tasks) {
-        foreach ($tasks as $tid => $t) {
-            $days_elapsed = (time() - $t['last_done']) / 86400;
-            $freq = max(1, (float)($t['freq'] ?? 1));
-            $score = round(100 * (1 - ($days_elapsed / $freq)));
-
-            $flat_tasks[] = [
-                'room' => $room,
-                'id' => $tid,
-                'label' => $t['label'],
-                'effort' => (int)$t['effort'],
-                'score' => $score,
-                'days_elapsed' => $days_elapsed
-            ];
-        }
-    }
-
-    if (!empty($flat_tasks)) {
-        $easy_tasks = array_filter($flat_tasks, fn($t) => $t['effort'] <= 2);
-        $hard_tasks = array_filter($flat_tasks, fn($t) => $t['effort'] >= 4 || $t['score'] <= 0);
-
-        usort($easy_tasks, fn($a, $b) => $a['score'] <=> $b['score']);
-        usort($hard_tasks, fn($a, $b) => $a['score'] <=> $b['score']);
-
-        if (!empty($easy_tasks)) {
-            $todays_suggestions[] = array_shift($easy_tasks);
-            if (!empty($easy_tasks)) $todays_suggestions[] = array_shift($easy_tasks);
-        }
-        if (!empty($hard_tasks)) {
-            $todays_suggestions[] = array_shift($hard_tasks);
-        } else {
-            usort($flat_tasks, fn($a, $b) => $b['effort'] <=> $a['effort']);
-            if (!empty($flat_tasks)) $todays_suggestions[] = array_shift($flat_tasks);
-        }
-
+if (empty($todays_suggestions)) {
+    $todays_suggestions = pick_daily_tasks(load_tasks($tasks_file) ?? []);
+    if (!empty($todays_suggestions)) {
         file_put_contents($daily_cache_file, json_encode([
             'date' => $today,
             'tasks' => $todays_suggestions

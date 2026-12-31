@@ -706,6 +706,34 @@ function handle_task_ajax_request($tasks_file, $post_data) {
     exit;
 }
 
+/**
+ * Objectifs du jour : les 2 petites tâches (1-2 étoiles) et la grosse (3-5 étoiles) les plus en retard.
+ * S'il manque une catégorie, on complète avec les tâches restantes les plus en retard.
+ */
+function pick_daily_tasks($all_tasks) {
+    $flat = [];
+    foreach ($all_tasks as $room => $tasks) {
+        foreach ($tasks as $id => $t) {
+            $days = (time() - $t['last_done']) / 86400;
+            $flat[] = [
+                'room' => $room,
+                'id' => $id,
+                'label' => $t['label'],
+                'effort' => (int)$t['effort'],
+                'score' => round(100 * (1 - $days / max(1, (float)($t['freq'] ?? 1)))),
+                'days_elapsed' => $days
+            ];
+        }
+    }
+    usort($flat, fn($a, $b) => $a['score'] <=> $b['score']);
+
+    // Les clés de $flat sont conservées : l'union (+) ne peut pas prendre deux fois la même tâche
+    $small = array_filter($flat, fn($t) => $t['effort'] <= 2);
+    $big = array_filter($flat, fn($t) => $t['effort'] >= 3);
+    $picked = array_slice($small, 0, 2, true) + array_slice($big, 0, 1, true);
+    return array_values(array_slice($picked + $flat, 0, 3, true));
+}
+
 function calculate_tasks_scores($rooms, $tasks_file) {
     $tasks_data = file_exists($tasks_file) ? json_decode(file_get_contents($tasks_file), true) : [];
     $global_score_accum = 0;
