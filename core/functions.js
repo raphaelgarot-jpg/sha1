@@ -454,7 +454,7 @@ function submitTaskForm(e) {
                 location.reload(); 
             } else {
                 console.error("Erreur logique PHP :", res);
-                alert("Le serveur n'a pas renvoyé de succès.");
+                alert('❌ Non enregistré : ' + (res && res.message ? res.message : 'erreur inconnue'));
             }
         })
         .catch(err => {
@@ -463,17 +463,24 @@ function submitTaskForm(e) {
         });
 }
 
-function doneTask(room, id) {
+function postTaskAction(action, room, id) {
     const fd = new FormData();
-    fd.append('action', 'done'); fd.append('room', room); fd.append('id', id);
-    fetch(window.location.href, {method:'POST', body:fd}).then(()=>location.reload());
+    fd.append('action', action); fd.append('room', room); fd.append('id', id);
+    fetch(window.location.href, { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(res => {
+            if (!res.success) throw new Error(res.message);
+            location.reload();
+        })
+        .catch(err => alert('❌ Non enregistré : ' + err.message));
+}
+
+function doneTask(room, id) {
+    postTaskAction('done', room, id);
 }
 
 function deleteTask(room, id) {
-    if(!confirm('Supprimer cette tâche ?')) return;
-    const fd = new FormData();
-    fd.append('action', 'delete'); fd.append('room', room); fd.append('id', id);
-    fetch(window.location.href, {method:'POST', body:fd}).then(()=>location.reload());
+    if (confirm('Supprimer cette tâche ?')) postTaskAction('delete', room, id);
 }
 
 // ==========================================

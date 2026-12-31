@@ -130,6 +130,11 @@ $color_gesamt = get_task_status_color($gesamt_sauberkeit);
 ?>
 
 <div class="container">
+    <?php if (load_tasks($tasks_file) === null): ?>
+        <div class="room-card" style="border: 2px solid var(--red); padding: 15px; margin-bottom: 20px; text-align: center; color: var(--red);">
+            ⚠️ Fichier des tâches illisible. Les modifications sont bloquées ; copies de secours dans data/tasks_backups.
+        </div>
+    <?php endif; ?>
     <div class="room-card task-global-card" style="border-color: <?= $color_gesamt ?>; border-top-color: <?= $color_gesamt ?>;">
         <div class="task-global-header">
             <div class="room-title task-global-title" style="color: <?= $color_gesamt ?>;">

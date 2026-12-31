@@ -606,11 +606,57 @@ function update_task_modification_date($task_id, $custom_date, $storage_file = '
     // Écriture synchrone pour éviter la perte de données (verrouillage optionnel si accès concurrents)
     return file_put_contents($storage_file, json_encode($tasks, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)) !== false;
 }
+/**
+ * Lit tasks.json. Renvoie null si le fichier est illisible : il ne faut alors surtout pas l'écraser.
+ */
+function load_tasks($tasks_file) {
+    if (!file_exists($tasks_file)) {
+        // Fichier disparu alors que des sauvegardes existent : ce n'est pas une première utilisation
+        return glob(dirname($tasks_file) . '/tasks_backups/tasks_*.json') ? null : [];
+    }
+    $tasks = json_decode((string)@file_get_contents($tasks_file), true);
+    return is_array($tasks) ? $tasks : null;
+}
+
+/**
+ * Sauvegarde l'ancienne version puis remplace tasks.json d'un seul coup
+ */
+function save_tasks($tasks_file, $tasks) {
+    $json = json_encode($tasks, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+    if ($json === false) return false;
+
+    if (file_exists($tasks_file)) {
+        $backup_dir = dirname($tasks_file) . '/tasks_backups';
+        if (!is_dir($backup_dir) && !@mkdir($backup_dir, 0775)) return false;
+        if (!@copy($tasks_file, $backup_dir . '/tasks_' . date('Ymd_His') . '_' . uniqid() . '.json')) return false;
+
+        // On garde 30 jours de copies, et toujours au moins les 20 dernières
+        foreach (array_slice(array_reverse(glob($backup_dir . '/tasks_*.json')), 20) as $old) {
+            if (filemtime($old) < time() - 30 * 86400) @unlink($old);
+        }
+    }
+
+    $tmp = $tasks_file . '.tmp';
+    if (@file_put_contents($tmp, $json) !== strlen($json)) return false;
+    @chmod($tmp, 0664);
+    return @rename($tmp, $tasks_file);
+}
+
 // 1. core/functions.php : Migration de la logique métier et du CRUD
 function handle_task_ajax_request($tasks_file, $post_data) {
     header('Content-Type: application/json');
-    $tasks = file_exists($tasks_file) ? json_decode(file_get_contents($tasks_file), true) : [];
-    
+    $fail = function($message) {
+        echo json_encode(['success' => false, 'message' => $message]);
+        exit;
+    };
+
+    // Verrou : deux modifications simultanées passent l'une après l'autre (libéré à la fin du script)
+    $lock = @fopen($tasks_file . '.lock', 'c');
+    if (!$lock || !flock($lock, LOCK_EX)) $fail('Fichier des tâches verrouillé, réessaie.');
+
+    $tasks = load_tasks($tasks_file);
+    if ($tasks === null) $fail("Fichier des tâches illisible : rien n'a été modifié. Copies de secours dans data/tasks_backups.");
+
     $action = $post_data['action'];
     $room = $post_data['room'] ?? '';
     
@@ -626,7 +672,7 @@ function handle_task_ajax_request($tasks_file, $post_data) {
         if ($f_unit === 'w') $f_days *= 7;
         if ($f_unit === 'm') $f_days *= 30;
 
-        $last_done_ts = !empty($post_data['last_done']) ? strtotime($post_data['last_done']) : time();
+        $last_done_ts = (!empty($post_data['last_done']) ? strtotime($post_data['last_done']) : false) ?: time();
 
         if ($action === 'add' || !isset($tasks[$room][$id])) {
             $tasks[$room][$id] = [
@@ -649,11 +695,13 @@ function handle_task_ajax_request($tasks_file, $post_data) {
         }
     } elseif ($action === 'done' && isset($tasks[$room][$id])) {
         $tasks[$room][$id]['last_done'] = time();
-    } elseif ($action === 'delete') {
+    } elseif ($action === 'delete' && isset($tasks[$room][$id])) {
         unset($tasks[$room][$id]);
+    } else {
+        $fail('Tâche introuvable, recharge la page.');
     }
 
-    file_put_contents($tasks_file, json_encode($tasks, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+    if (!save_tasks($tasks_file, $tasks)) $fail("Enregistrement impossible : rien n'a été modifié.");
     echo json_encode(['success' => true]);
     exit;
 }

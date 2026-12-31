@@ -69,7 +69,7 @@ Daemons and pages communicate only through JSON files in `data/`:
 | `dimmer_states.json` | `handle_device_action()` | merged in by `get_sha_live_cache()` |
 | `tasks.json` | `handle_task_ajax_request()` | `task.php` |
 
-`tasks.json` is user data with no other source. The others are caches or state.
+`tasks.json` is user data with no other source. Always go through `load_tasks()` / `save_tasks()` while holding the lock taken in `handle_task_ajax_request()`: they refuse to overwrite an unreadable file and keep copies in `data/tasks_backups/`. The others are caches or state.
 
 **Live cache.** `sha_cache_builder.py` subscribes to `#` and dispatches on topic shape: Govee BLE, then Tasmota (`tele/`, `stat/`), then OpenBeken / Shelly Gen1, then Shelly Gen2+. Entries in `devices` are keyed by **IP**, except Govee sensors, which are keyed by **MAC**. For most devices the IP is learned from payloads or from a `192_168_x_y` fragment in the MQTT name, so a device missing from the cache is often an IP-resolution problem. Negative power is clamped to 0 except for the `ip_verteiler_*` meters (read from `[System]` at startup), where it means solar export to the grid. Entries expire after 600 s, and pages use the same limit to show a device as offline. Most exceptions in this file are silently swallowed.
 
