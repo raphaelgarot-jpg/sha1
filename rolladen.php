@@ -22,11 +22,11 @@ foreach ($rooms as $name => $data) {
     <?php if (!empty($shutter_rooms)): ?>
     <div class="room-card roll-central">
         <div class="room-title">
-            <span>🪟</span> ZENTRALSTEUERUNG
+            <span>🪟</span> COMMANDE CENTRALE
         </div>
         <div class="roll-central-buttons">
-            <button onclick="sendRoll('all', '1', 'off', this)" class="toggle-btn btn-on">▲ AUF</button>
-            <button onclick="sendRoll('all', '1', 'on', this)" class="toggle-btn btn-off">▼ ZU</button>
+            <button onclick="sendRoll('all', '1', 'off', this)" class="toggle-btn btn-on">▲ OUVRIR</button>
+            <button onclick="sendRoll('all', '1', 'on', this)" class="toggle-btn btn-off">▼ FERMER</button>
         </div>
     </div>
     <?php endif; ?>
@@ -38,7 +38,7 @@ foreach ($rooms as $name => $data) {
                 foreach ($data['devices'] as $dev) {
                     if (strpos($dev, 'shutter|') !== false) {
                         $parts = explode('|', $dev);
-                        $shutters[] = $parts[1] . '|' . $parts[2] . '|' . ($parts[3] ?? 'Rollo');
+                        $shutters[] = $parts[1] . '|' . $parts[2] . '|' . ($parts[3] ?? 'Volet');
                     }
                 }
             }
@@ -53,13 +53,13 @@ foreach ($rooms as $name => $data) {
                     <?php foreach ($shutters as $shutter):
                         $parts = explode('|', $shutter);
                         if(count($parts) < 2) continue;
-                        $ip = $parts[0]; $relay = $parts[1]; $label = $parts[2] ?? 'Rollo';
+                        $ip = $parts[0]; $relay = $parts[1]; $label = $parts[2] ?? 'Volet';
                     ?>
                         <div class="roll-row">
                             <div class="roll-name"><?= $label ?></div>
                             <div class="roll-buttons">
-                                <button onclick="sendRoll('<?= $ip ?>', '<?= $relay ?>', 'off', this)" class="toggle-btn btn-on">▲ AUF</button>
-                                <button onclick="sendRoll('<?= $ip ?>', '<?= $relay ?>', 'on', this)" class="toggle-btn btn-off">▼ ZU</button>
+                                <button onclick="sendRoll('<?= $ip ?>', '<?= $relay ?>', 'off', this)" class="toggle-btn btn-on">▲ OUVRIR</button>
+                                <button onclick="sendRoll('<?= $ip ?>', '<?= $relay ?>', 'on', this)" class="toggle-btn btn-off">▼ FERMER</button>
                             </div>
                         </div>
                     <?php endforeach; ?>

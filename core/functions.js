@@ -65,7 +65,7 @@ function initDeviceToggles() {
         var devRow = btn.closest('.dev-row');
 
         if (nextAction === 'OFF') {
-            var confirmCut = confirm("⚠️ S.H.A. Sicherheit: Sind Sie sicher, dass Sie das Gerät \"" + label + "\" AUSSCHALTEN möchten?");
+            var confirmCut = confirm("⚠️ Sécurité S.H.A. : veux-tu vraiment ÉTEINDRE « " + label + " » ?");
             if (!confirmCut) return;
         }
 
@@ -86,7 +86,7 @@ function initDeviceToggles() {
 
         request
         .then(response => {
-            if (!response.ok) throw new Error("HTTP-Fehler " + response.status);
+            if (!response.ok) throw new Error("Erreur HTTP " + response.status);
             return response.text();
         })
         .then(text => {
@@ -103,14 +103,14 @@ function initDeviceToggles() {
             if (data.success) {
                 updateDeviceUI(btn, devRow, data.new_state || nextAction);
             } else {
-                alert("❌ Fehlgeschlagen: " + (data.message || "Kommunikationsfehler."));
+                alert("❌ Échec : " + (data.message || "Erreur de communication."));
             }
         })
         .catch(error => {
             btn.style.opacity = "1";
             btn.disabled = false;
             // Résultat inconnu : on garde l'état affiché, le refresh de 10s fera foi
-            alert("❌ Fehlgeschlagen: " + error.message);
+            alert("❌ Échec : " + error.message);
         });
     });
 }
@@ -123,7 +123,7 @@ function initDeviceToggles() {
 const SCENARIOS = {
     gaming: {
         marker: 'Lumière gaming Raf',
-        confirmOff: '⚠️ Gaming-Modus beenden? PC Raf und PC Écrans werden sofort heruntergefahren, nicht gespeicherte Daten gehen verloren.',
+        confirmOff: "⚠️ Arrêter le mode Gaming ? PC Raf et PC Écrans vont s'éteindre immédiatement, les données non enregistrées seront perdues.",
         on: [
             { label: 'PC Raf', action: 'ON' },
             { label: 'PC Écrans', action: 'ON' },
@@ -162,7 +162,7 @@ async function runScenario(name) {
     for (const step of isActive ? scenario.off : scenario.on) {
         if (step.wait) {
             for (let s = step.wait; s > 0; s--) {
-                show(`⏳ Noch ${s} s …`);
+                show(`⏳ Encore ${s} s …`);
                 await new Promise(resolve => setTimeout(resolve, 1000));
             }
             continue;
@@ -171,7 +171,7 @@ async function runScenario(name) {
         show(`${step.label} → ${step.action}`);
         try {
             const btn = findBtn(step.label);
-            if (!btn) throw new Error('nicht gefunden');
+            if (!btn) throw new Error('introuvable');
 
             const body = new FormData();
             body.append('action', step.action);
@@ -181,7 +181,7 @@ async function runScenario(name) {
 
             const response = await fetch('steckdose.php', { method: 'POST', body });
             const data = await response.json();
-            if (!data.success) throw new Error(data.message || 'Kommunikationsfehler');
+            if (!data.success) throw new Error(data.message || 'Erreur de communication');
 
             const current = findBtn(step.label);
             if (current) updateDeviceUI(current, current.closest('.dev-row'), step.action);
@@ -192,8 +192,8 @@ async function runScenario(name) {
     }
 
     scenarioRunning = false;
-    show(errors.length ? '⚠️ Mit Fehlern beendet' : '✅ Fertig');
-    if (errors.length) alert('❌ Fehlgeschlagen:\n' + errors.join('\n'));
+    show(errors.length ? '⚠️ Terminé avec des erreurs' : '✅ Terminé');
+    if (errors.length) alert('❌ Échec :\n' + errors.join('\n'));
 }
 
 function updateDeviceUI(btn, devRow, state) {
@@ -269,7 +269,7 @@ function sendOBKDimmer(ip, action, value) {
     .then(r => r.json())
     .then(data => {
         if (!data.success) {
-            alert("❌ Dimmer fehlgeschlagen: " + (data.message || "Kommunikationsfehler."));
+            alert("❌ Échec du variateur : " + (data.message || "Erreur de communication."));
             return;
         }
         console.log('S.H.A. Gradation envoyée :', action, value + '%');
@@ -287,14 +287,14 @@ function sendRoll(master, slave, state, btn) {
     fetch(`scripts/sendst.php?master=${master}&slave=${slave}&state=${state}&return=rolladen&ajax=1`)
     .then(response => response.json())
     .then(data => {
-        if (data.status !== 'success') throw new Error(data.message || "Kommunikationsfehler.");
+        if (data.status !== 'success') throw new Error(data.message || "Erreur de communication.");
         setTimeout(() => {
             if (btn) btn.classList.remove('loading');
         }, 500);
     })
     .catch(err => {
         if (btn) btn.classList.remove('loading');
-        alert("❌ Rollladen: " + err.message);
+        alert("❌ Volets : " + err.message);
     });
 }
 
@@ -307,7 +307,7 @@ function triggerScan() {
     overlay.innerHTML = `
         <div style="font-size:4.5rem; animation:volcanicRotation 2.5s linear infinite; margin-bottom:20px; filter: drop-shadow(0 0 15px rgba(255,145,0,0.3));">⚙️</div>
         <div style="text-align:center;">
-            <h2 style="font-size:1.2rem; font-weight:900; letter-spacing:2px; color:var(--orange); text-transform:uppercase; margin:0 0 5px 0;">CUBE HARD SCAN...</h2>
+            <h2 style="font-size:1.2rem; font-weight:900; letter-spacing:2px; color:var(--orange); text-transform:uppercase; margin:0 0 5px 0;">SCAN COMPLET DU CUBE...</h2>
             <p style="font-size:0.8rem; color:#bcaaa4; margin:0 0 15px 0;">Synchronisation des vannes radio EQ-3</p>
             <div style="font-size:2.5rem; color:var(--red); font-weight:900;"><span id="scan-timer">11</span>s</div>
         </div>
@@ -372,7 +372,7 @@ function setKlimaMode(id, select) {
 
 function triggerRoomBoost(rfId, event) {
     const btn = event.currentTarget;
-    btn.innerText = "BOOSTING...";
+    btn.innerText = "BOOST...";
     btn.classList.add("active");
     btn.disabled = true;
 

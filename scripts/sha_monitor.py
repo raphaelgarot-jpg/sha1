@@ -27,8 +27,8 @@ config.read(APP_CONF)
 machines = {}
 
 for section, key_name, label, emoji in [
-    ('MONITORING_WASCHMASCHINE', 'wm', 'Waschmaschine', '🧺'),
-    ('MONITORING_GESCHIRRSPUEHLER', 'gs', 'Geschirrspüler', '🍽️')
+    ('MONITORING_WASCHMASCHINE', 'wm', 'Machine à laver', '🧺'),
+    ('MONITORING_GESCHIRRSPUEHLER', 'gs', 'Lave-vaisselle', '🍽️')
 ]:
     if config.has_section(section) and config.getboolean(section, 'enabled', fallback=False):
         state_file = f"/var/www/html/sha/data/sha_monitor_state_{key_name}.json"
@@ -87,7 +87,7 @@ def end_cycle(m, now):
         print(f"🎉 {m['label']} terminé ! Durée : {duration}s. Notification envoyée.")
         m["state"] = "FINISHED"
         m["finished_time"] = now
-        send_push_notification(f"S.H.A. 2026 {m['emoji']}", f"{m['label']} fertig! ✨")
+        send_push_notification(f"A.S.H.E.S. {m['emoji']}", f"{m['label']} : cycle terminé ! ✨")
     else:
         print(f"💨 {m['label']} arrêté prématurément ({duration}s). Retour à l'état IDLE.")
         m["state"] = "IDLE"

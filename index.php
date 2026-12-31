@@ -3,12 +3,12 @@ include("header.php");
 ?>
 
 <div class="nav-tiles">
-    <a href="steckdose.php" class="tile"><span class="tile-icon">🔌</span><span class="tile-label">Dosen</span></a>
-    <a href="rolladen.php" class="tile"><span class="tile-icon">🪟</span><span class="tile-label">Rollladen</span></a>
-    <a href="weather.php"  class="tile"><span class="tile-icon">☁️</span><span class="tile-label">Wetter</span></a>
-    <a href="heiz.php"     class="tile"><span class="tile-icon">🔥</span><span class="tile-label">Heizung</span></a>
-    <a href="strom.php"    class="tile"><span class="tile-icon">⚡</span><span class="tile-label">Strom</span></a>
-    <a href="task.php"   class="tile"><span class="tile-icon">🧹</span><span class="tile-label">Haushalt</span></a>
+    <a href="steckdose.php" class="tile"><span class="tile-icon">🔌</span><span class="tile-label">Prises</span></a>
+    <a href="rolladen.php" class="tile"><span class="tile-icon">🪟</span><span class="tile-label">Volets</span></a>
+    <a href="weather.php"  class="tile"><span class="tile-icon">☁️</span><span class="tile-label">Météo</span></a>
+    <a href="heiz.php"     class="tile"><span class="tile-icon">🔥</span><span class="tile-label">Chauffage</span></a>
+    <a href="strom.php"    class="tile"><span class="tile-icon">⚡</span><span class="tile-label">Électricité</span></a>
+    <a href="task.php"   class="tile"><span class="tile-icon">🧹</span><span class="tile-label">Ménage</span></a>
     <a href="info.php"     class="tile"><span class="tile-icon">ℹ️</span><span class="tile-label">Info</span></a>
 </div>
 
@@ -44,7 +44,8 @@ include("header.php");
                         <div>
                             <?php 
                                 if (!empty($data['devices'])) {
-                                    echo count($data['devices']) . " Appareils configurés";
+                                    $nb = count($data['devices']);
+                                    echo $nb . ($nb > 1 ? " appareils configurés" : " appareil configuré");
                                 } else {
                                     echo "Aucun appareil";
                                 }

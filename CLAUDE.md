@@ -8,7 +8,7 @@ A.S.H.E.S. (formerly S.H.A.) is a smart home dashboard for one specific house: P
 
 **This directory is the live deployment.** It is bind-mounted into the running containers, so saving a PHP/JS/CSS file changes production immediately. Running the control scripts or calling the action endpoints operates real hardware.
 
-UI text, comments and logs mix French and German; room and device names are French, while MQTT and Netatmo names are still German. Match the surrounding language.
+All text shown on the site and in notifications is French, as are room and device names; keep new UI text in French. File names, config keys, MQTT and Netatmo names are still German, and comments and logs mix both.
 
 ## Runtime
 

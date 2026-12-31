@@ -105,7 +105,7 @@ $color_gesamt = get_task_status_color($gesamt_sauberkeit);
     <div class="room-card task-global-card" style="border-color: <?= $color_gesamt ?>; border-top-color: <?= $color_gesamt ?>;">
         <div class="task-global-header">
             <div class="room-title task-global-title" style="color: <?= $color_gesamt ?>;">
-                <span>🧹</span> GESAMTSAUBERKEIT <?= ($gesamt_sauberkeit < 0) ? '<small class="task-debt">(DETTE)</small>' : '' ?>
+                <span>🧹</span> PROPRETÉ GÉNÉRALE <?= ($gesamt_sauberkeit < 0) ? '<small class="task-debt">(DETTE)</small>' : '' ?>
             </div>
             <div class="task-global-score" style="color: <?= $color_gesamt ?>;">
                 <?= $gesamt_sauberkeit ?> <small>%</small>

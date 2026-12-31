@@ -128,15 +128,15 @@ if (!empty($live_devices)) {
 }
 
 // --- 6. REGROUPEMENT PAR PIÈCE & MAPPING DES SOUS-CAPTEURS ---
-// Permet d'associer plusieurs sondes (ex: Bureau Top/Mid/Bas) à une même pièce
+// Permet d'associer plusieurs sondes (ex: Bureau Haut/Milieu/Bas) à une même pièce
 $room_mapping = [
-    'bureau top' => ['room' => 'Bureau', 'label' => 'Top'],
-    'bureau mid' => ['room' => 'Bureau', 'label' => 'Mid'],
+    'bureau top' => ['room' => 'Bureau', 'label' => 'Haut'],
+    'bureau mid' => ['room' => 'Bureau', 'label' => 'Milieu'],
     'bureau bas' => ['room' => 'Bureau', 'label' => 'Bas'],
 ];
 
 // Ordre de tri souhaité des sous-capteurs dans une pièce multi-sondes
-$sub_order = ['Netatmo' => 1, 'Top' => 2, 'Mid' => 3, 'Bas' => 4];
+$sub_order = ['Netatmo' => 1, 'Haut' => 2, 'Milieu' => 3, 'Bas' => 4];
 
 $grouped_rooms = [];
 $local_temp = null;
@@ -274,7 +274,7 @@ $ecart = ($local_temp !== null && is_numeric($cloud_temp))
             }
 
             if ($is_garten) {
-                $displayTitle = 'STATION S.H.A.';
+                $displayTitle = 'STATION A.S.H.E.S.';
                 $badgeText = 'Extérieur';
                 $badgeClass = 'badge-blue';
                 $icon = $rooms['Jardin']['icon'] ?? $rooms['Maison']['icon'] ?? '🏡';

@@ -62,7 +62,7 @@ if (!function_exists('handle_device_action')) {
             $value = intval($_POST['value']);
 
             if (!$ip) {
-                echo json_encode(['success' => false, 'message' => 'Ungültige IP']);
+                echo json_encode(['success' => false, 'message' => 'IP invalide']);
                 exit;
             }
 
@@ -79,7 +79,7 @@ if (!function_exists('handle_device_action')) {
 
             // Sécurité si le module n'a pas encore envoyé de trame au cache builder
             if (empty($mqtt_name)) {
-                echo json_encode(['success' => false, 'message' => 'MQTT-Name nicht im Cache gefunden']);
+                echo json_encode(['success' => false, 'message' => 'Nom MQTT introuvable dans le cache']);
                 exit;
             }
 
@@ -117,7 +117,7 @@ if (!function_exists('handle_device_action')) {
             }
 
             if (!$ok) {
-                echo json_encode(['success' => false, 'message' => 'MQTT-Befehl fehlgeschlagen']);
+                echo json_encode(['success' => false, 'message' => 'Échec de la commande MQTT']);
                 exit;
             }
                 // 💾 [A.S.H.E.S. FEATURE] SAUVEGARDE PERSISTANTE LOCALE DU DIMMER
@@ -134,7 +134,7 @@ if (!function_exists('handle_device_action')) {
     exit;
 }
             
-            echo json_encode(['success' => false, 'message' => 'Aktion unbekannt']);
+            echo json_encode(['success' => false, 'message' => 'Action inconnue']);
             exit;
         }
 
@@ -157,7 +157,7 @@ if (!function_exists('handle_device_action')) {
             }
 
             if (!$ip) {
-                echo json_encode(['success' => false, 'message' => 'Ungültige Parameter']);
+                echo json_encode(['success' => false, 'message' => 'Paramètres invalides']);
                 exit;
             }
 
@@ -215,7 +215,7 @@ if (!function_exists('handle_device_action')) {
                     // Échec de la commande mosquitto_pub
                     echo json_encode([
                         'success' => false, 
-                        'message' => 'MQTT-Befehl fehlgeschlagen (Code ' . $return_var . ')'
+                        'message' => 'Échec de la commande MQTT (Code ' . $return_var . ')'
                     ]);
                 }
                 exit;
@@ -228,11 +228,11 @@ if (!function_exists('handle_device_action')) {
                     if ($success) {
                         echo json_encode(['success' => true, 'new_state' => 'ON']);
                     } else {
-                        echo json_encode(['success' => false, 'message' => 'WOL-Paket Fehler']);
+                        echo json_encode(['success' => false, 'message' => "Échec de l'allumage à distance (WOL)"]);
                     }
                 } else {
                     if (!is_configured_pc($ip)) {
-                        echo json_encode(['success' => false, 'message' => 'PC nicht konfiguriert']);
+                        echo json_encode(['success' => false, 'message' => 'PC non configuré']);
                     exit;
                         }
                     $win_user = "guest";
@@ -254,7 +254,7 @@ if (!function_exists('handle_device_action')) {
                     if ($return_var === 0) {
                         echo json_encode(['success' => true, 'new_state' => 'OFF']);
                     } else {
-                        echo json_encode(['success' => false, 'message' => 'RPC Fehler: ' . implode(' ', $output)]);
+                        echo json_encode(['success' => false, 'message' => 'Erreur RPC : ' . implode(' ', $output)]);
                     }
                 }
                 exit;
@@ -270,13 +270,13 @@ if (!function_exists('handle_device_action')) {
                         @exec("adb -s " . escapeshellarg($ip) . " shell input keyevent 224");
                         echo json_encode(['success' => true, 'new_state' => 'ON']);
                     } else {
-                        echo json_encode(['success' => false, 'message' => 'WOL-Paket Android Fehler']);
+                        echo json_encode(['success' => false, 'message' => "Échec de l'allumage à distance Android (WOL)"]);
                     }
                 } else {
                     if (run_cmds(["adb -s " . escapeshellarg($ip) . " shell input keyevent 223 2>&1"])) {
                         echo json_encode(['success' => true, 'new_state' => 'OFF']);
                     } else {
-                        echo json_encode(['success' => false, 'message' => 'ADB-Befehl fehlgeschlagen']);
+                        echo json_encode(['success' => false, 'message' => 'Échec de la commande ADB']);
                     }
                 }
                 exit;
@@ -298,7 +298,7 @@ if (!function_exists('handle_device_action')) {
                 if (run_cmds($cmds)) {
                     echo json_encode(['success' => true, 'new_state' => $target_state]);
                 } else {
-                    echo json_encode(['success' => false, 'message' => 'MQTT-Befehl fehlgeschlagen']);
+                    echo json_encode(['success' => false, 'message' => 'Échec de la commande MQTT']);
                 }
                 exit;
             }
@@ -307,7 +307,7 @@ if (!function_exists('handle_device_action')) {
             // --- CAS TRADITIONNEL : MODULES TASMOTA RELAIS ---
             $relay_num = intval($relay_or_mac);
             if ($relay_num < 1) {
-                echo json_encode(['success' => false, 'message' => 'Ungültiges Relais']);
+                echo json_encode(['success' => false, 'message' => 'Relais invalide']);
                 exit;
             }
 
@@ -318,7 +318,7 @@ if (!function_exists('handle_device_action')) {
             if ($result !== false) {
                 echo json_encode(['success' => true, 'new_state' => $target_state]);
             } else {
-                echo json_encode(['success' => false, 'message' => 'Gerät nicht erreichbar']);
+                echo json_encode(['success' => false, 'message' => 'Appareil injoignable']);
             }
             exit;
         }
@@ -714,7 +714,7 @@ function format_age($timestamp) {
 
 /** Libellé et icône d'un code météo WMO (Open-Meteo) */
 function get_wmo_weather_info($code) {
-    if ($code === null) return ['label' => 'N/A', 'icon' => '☁️'];
+    if ($code === null) return ['label' => 'Indisponible', 'icon' => '☁️'];
     $code = (int)$code;
     switch ($code) {
         case 0: return ['label' => 'Dégagé', 'icon' => '☀️'];

@@ -62,7 +62,7 @@ def send_to_devices(title, message, count=1):
 # --- ZONE DE TEST ---
 if __name__ == "__main__":
     send_to_devices(
-        title="S.H.A. 2026", 
-        message="Test multi-devices réussi ! 📱📱", 
+        title="A.S.H.E.S.", 
+        message="Test multi-appareils réussi ! 📱📱", 
         count=1
     )

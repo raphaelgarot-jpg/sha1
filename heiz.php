@@ -30,8 +30,9 @@ foreach ($rooms as $name => $data) {
 
 // 2. Télémétrie CUL (Cube 2 a-culfw) depuis data/heiz_cul_out.json
 $cul_live = get_maxcube_live_data(__DIR__ . '/data/heiz_cul_out.json');
-$system_status = $cul_live['system'] ?? ['duty_color' => 'var(--green)', 'duty_val' => 100, 'firmware' => 'N/A', 'next_fmt' => 'N/A', 'slots_val' => 0];
+$system_status = $cul_live['system'] ?? ['duty_color' => 'var(--green)', 'duty_val' => 100, 'firmware' => 'Indisponible', 'next_fmt' => 'Indisponible', 'slots_val' => 0];
 $live_devices = $cul_live['devices'] ?? [];
+$mode_names = ['MANUAL' => 'MANUEL', 'VACATION' => 'VACANCES']; // Affichage seulement
 
 // 3. Télémétrie DAIKIN depuis data/daikin.json
 $daikin_file = __DIR__ . '/data/daikin.json';
@@ -60,18 +61,18 @@ if (is_array($weather_raw)) {
 <main class="container">
     <div class="room-card" style="margin-bottom: 25px; border: 1px solid rgba(255, 145, 0, 0.25); border-top: 3px solid var(--orange); padding: 20px; display: flex; flex-direction: column; gap: 15px; box-shadow: 0 6px 15px rgba(0,0,0,0.15);">
         <div class="room-title" style="justify-content: center; color: var(--orange); text-shadow: 0 0 10px rgba(255, 145, 0, 0.15); margin: 0;">
-            <span>♨️</span> HEIZUNG & KLIMA
+            <span>♨️</span> CHAUFFAGE & CLIMATISATION
         </div>
         <div style="display: flex; gap: 20px; justify-content: space-between; align-items: center; flex-wrap: wrap;">
             <div style="color: #fff; font-size: 0.75rem; font-weight: 700; display: flex; align-items: center; gap: 15px; flex-wrap: wrap;">
-                <div>CUBE 2 DUTY : <span style="color: <?= $system_status['duty_color']; ?>; font-weight: 900;"><?= $system_status['duty_val']; ?>%</span></div>
+                <div>QUOTA RADIO CUBE 2 : <span style="color: <?= $system_status['duty_color']; ?>; font-weight: 900;"><?= $system_status['duty_val']; ?>%</span></div>
                 <div style="height: 15px; width: 1px; background: var(--border);"></div>
                 <div>MODEM : <span style="color: #bcaaa4; font-weight: 900;"><?= htmlspecialchars($system_status['firmware'] ?? 'a-culfw 868MHz'); ?></span></div>
                 <div style="height: 15px; width: 1px; background: var(--border);"></div>
                 <div>PROCHAINE MAJ : <span style="color: var(--green); font-weight: 900;"><?= $system_status['next_fmt']; ?></span></div>
             </div>
             <div style="display: flex; gap: 10px;">
-                <button onclick="triggerScan()" class="toggle-btn btn-on" style="min-width: 130px; font-weight: 900; text-transform: uppercase;">🔄 HARD SCAN</button>
+                <button onclick="triggerScan()" class="toggle-btn btn-on" style="min-width: 130px; font-weight: 900; text-transform: uppercase;">🔄 SCAN COMPLET</button>
             </div>
         </div>
     </div>
@@ -121,7 +122,7 @@ if (is_array($weather_raw)) {
                         ];
                     } elseif ($type === 'fensterkontakt' && count($parts) >= 2) {
                         $rf = strtolower(trim($parts[1]));
-                        $label = trim($parts[2] ?? ('Fenster ' . $name));
+                        $label = trim($parts[2] ?? ('Fenêtre ' . $name));
                         $icon = trim($parts[3] ?? '🪟');
                         if (count($parts) >= 5) {
                             $label = trim($parts[3]);
@@ -147,7 +148,7 @@ if (is_array($weather_raw)) {
                         $room_klimas[] = [
                             'uuid'  => $k_id,
                             'relay' => $relay,
-                            'label' => $rest[0] ?? 'Klimaanlage',
+                            'label' => $rest[0] ?? 'Climatisation',
                             'icon'  => $rest[1] ?? '❄️'
                         ];
                     }
@@ -184,7 +185,7 @@ if (is_array($weather_raw)) {
                                         <?php endif; ?>
                                     <?php endif; ?>
                                     <span class="badge" style="background: <?= $no_data ? 'rgba(255,23,68,0.15)' : ($is_open ? 'rgba(255,69,0,0.2)' : 'rgba(0,230,118,0.15)') ?>; color: <?= $no_data ? 'var(--red)' : ($is_open ? 'var(--accent)' : 'var(--green)') ?>; border: 1px solid currentColor;">
-                                        <?= $no_data ? 'STANDBY' : ($is_open ? 'OUVERT 🪟' : 'FERMÉ 🔒') ?>
+                                        <?= $no_data ? 'EN ATTENTE' : ($is_open ? 'OUVERT 🪟' : 'FERMÉ 🔒') ?>
                                     </span>
                                 </div>
                             </div>
@@ -221,7 +222,7 @@ if (is_array($weather_raw)) {
                                 </div>
                                 <div style="display: flex; align-items: center; gap: 6px;">
                                     <span class="valve-status-indicator" style="color: <?= $status_color ?>; margin-right: 2px;">
-                                        • <?= $no_log_info ? 'EN ATTENTE' : ($isErr ? 'ERR' : ($isWin ? 'FENÊTRE' : ($isBoost ? 'BOOST' : $mode))); ?>
+                                        • <?= $no_log_info ? 'EN ATTENTE' : ($isErr ? 'ERREUR' : ($isWin ? 'FENÊTRE' : ($isBoost ? 'BOOST' : ($mode_names[$mode] ?? $mode)))); ?>
                                     </span>
                                     <?php if($isWin) echo '<span style="color:var(--accent);">🪟</span>'; if($isErr || $no_log_info) echo '<span style="color:var(--red);">⚠️</span>'; if($isBattLow) echo '<span style="color:var(--solar);">🪫</span>'; ?>
                                 </div>
@@ -235,7 +236,7 @@ if (is_array($weather_raw)) {
 
                             <div class="display-box-temp" <?= $no_log_info ? 'style="opacity: 0.6;"' : '' ?>>
                                 <div class="temp-segment">
-                                    <div class="label-min-temp">IST (MESURE)</div>
+                                    <div class="label-min-temp">MESURE</div>
                                     <div class="val-ist"><?= $ist; ?><?= is_numeric($ist) ? '°' : '' ?></div>
                                 </div>
                                 <div class="temp-segment">
@@ -262,7 +263,7 @@ if (is_array($weather_raw)) {
                                 <?php if ($isWin): ?>
                                     <button type="button" class="btn-boost-action" style="opacity:0.15; cursor:not-allowed; padding: 6px 10px; font-size: 0.7rem; flex: 1;" disabled>BOOST</button>
                                 <?php elseif ($isBoost): ?>
-                                    <button type="button" class="btn-boost-action active" style="padding: 6px 10px; font-size: 0.7rem; flex: 1;" disabled>BOOSTING</button>
+                                    <button type="button" class="btn-boost-action active" style="padding: 6px 10px; font-size: 0.7rem; flex: 1;" disabled>BOOST ACTIF</button>
                                 <?php else: ?>
                                     <button type="button" onclick="triggerRoomBoost('<?= $rf; ?>', event)" class="btn-boost-action" style="padding: 6px 10px; font-size: 0.7rem; flex: 1;">BOOST</button>
                                 <?php endif; ?>
@@ -302,7 +303,7 @@ if (is_array($weather_raw)) {
                                 </div>
                                 <div style="display: flex; align-items: center; gap: 6px;">
                                     <span class="valve-status-indicator" style="color: <?= $k_status_color ?>;">
-                                        • <?= (!$is_online) ? 'OFFLINE' : ($is_on ? $k_mode : 'OFF'); ?>
+                                        • <?= (!$is_online) ? 'HORS LIGNE' : ($is_on ? $k_mode : 'OFF'); ?>
                                     </span>
                                     <?php if (!$is_online): ?><span style="color:var(--red);">⚠️</span><?php endif; ?>
                                 </div>
@@ -322,7 +323,7 @@ if (is_array($weather_raw)) {
 
                             <div class="display-box-temp" <?= !$is_online ? 'style="opacity: 0.6;"' : '' ?>>
                                 <div class="temp-segment">
-                                    <div class="label-min-temp">IST (PIÈCE)</div>
+                                    <div class="label-min-temp">PIÈCE</div>
                                     <div class="val-ist"><?= $k_ist; ?><?= is_numeric($k_ist) ? '°' : '' ?></div>
                                 </div>
                                 <div class="temp-segment">

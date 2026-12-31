@@ -94,7 +94,7 @@ if (is_array($rooms)) {
         $body_class = $is_wide ? "room-body grid-2-columns" : "room-body flex-column";
 
         $rendered_cards_html .= '<div class="' . $card_class . '">';
-        $rendered_cards_html .= '  <div class="room-head"><div class="room-title"><span>' . ($data['icon'] ?? '🏠') . '</span> ' . strtoupper($name) . '</div><span class="badge badge-blue">🔌 ' . $room_active_count . ' aktiv</span></div>';
+        $rendered_cards_html .= '  <div class="room-head"><div class="room-title"><span>' . ($data['icon'] ?? '🏠') . '</span> ' . strtoupper($name) . '</div><span class="badge badge-blue">🔌 ' . $room_active_count . ($room_active_count > 1 ? ' actifs' : ' actif') . '</span></div>';
         $rendered_cards_html .= '  <div class="' . $body_class . '">';
 
         foreach ($dev_list as $d) {
@@ -105,7 +105,7 @@ if (is_array($rooms)) {
             $rendered_cards_html .= '          <span class="dev-name"><span>' . $d['icon'] . ' ' . $d['label'] . '</span>';
 
             $rendered_cards_html .= '          <span class="status-container">';
-            $rendered_cards_html .= '              <span class="status-text ' . ($d['offline'] ? 'offline' : ($is_on ? 'on' : 'off')) . '">' . ($d['offline'] ? '⚠️ Offline' : ($is_on ? '🟢 ON' : '⚫ OFF')) . '</span>';
+            $rendered_cards_html .= '              <span class="status-text ' . ($d['offline'] ? 'offline' : ($is_on ? 'on' : 'off')) . '">' . ($d['offline'] ? '⚠️ Hors ligne' : ($is_on ? '🟢 ON' : '⚫ OFF')) . '</span>';
 
             // Rendu de la tirette en ligne directe sans fioritures (si ON)
             if ($is_on && $d['dimmable']) {
@@ -128,14 +128,14 @@ $is_on = fn($label) => ($device_states[$label] ?? 'OFF') === 'ON';
 $gaming_devices = ['PC Raf', 'PC Écrans', 'Lumière gaming Raf'];
 $gaming_on = count(array_filter($gaming_devices, $is_on));
 if ($gaming_on === 0) {
-    $gaming_status = ['⚫ AUS', '#8e7d7b'];
+    $gaming_status = ['⚫ INACTIF', '#8e7d7b'];
 } elseif ($gaming_on === count($gaming_devices) && !$is_on('Lumière bureau Raf')) {
-    $gaming_status = ['🟢 AKTIV', 'var(--green)'];
+    $gaming_status = ['🟢 ACTIF', 'var(--green)'];
 } else {
-    $gaming_status = ['🟡 TEILWEISE', 'var(--yellow)'];
+    $gaming_status = ['🟡 PARTIEL', 'var(--yellow)'];
 }
 // Même repère que SCENARIOS.gaming.marker dans functions.js : décide de l'effet du clic
-$gaming_hint = $is_on('Lumière gaming Raf') ? 'Tippen zum Beenden' : 'Tippen zum Starten';
+$gaming_hint = $is_on('Lumière gaming Raf') ? 'Cliquer pour arrêter' : 'Cliquer pour démarrer';
 ?>
 <div class="container">
     <div class="macro-grid">
@@ -145,11 +145,11 @@ $gaming_hint = $is_on('Lumière gaming Raf') ? 'Tippen zum Beenden' : 'Tippen zu
         </div>
         <div class="macro-card">
             <div class="macro-title">⚙️ OPTION 2</div>
-            <div class="macro-desc">Mehrfachaktion 2</div>
+            <div class="macro-desc">Action groupée 2</div>
         </div>
         <div class="macro-card">
             <div class="macro-title">💡 OPTION 3</div>
-            <div class="macro-desc">Mehrfachaktion 3</div>
+            <div class="macro-desc">Action groupée 3</div>
         </div>
     </div>
 

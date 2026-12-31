@@ -12,7 +12,7 @@ $tas_cache = [];
 
 if (!file_exists($cache_file) || filesize($cache_file) === 0) {
     die("<div class='container'><div class='room-card critical-box'>
-            <h3>⚠️ Erreur Critique : S.H.A. Cache hors ligne</h3>
+            <h3>⚠️ Erreur critique : cache A.S.H.E.S. hors ligne</h3>
             <p>Le fichier de cache est vide ou introuvable. Le conteneur <code>sha-worker</code> est probablement arrêté.</p>
          </div></div>");
 }
@@ -43,12 +43,12 @@ foreach ($monitor_files as $ip => $file) {
         if (is_array($monitor_data)) {
             $state = $monitor_data['state'] ?? 'IDLE';
             if ($state === 'RUNNING') {
-                $machine_badges[$ip] = " <span class='badge badge-blue machine-badge'>🔄 LÄUFT</span>";
+                $machine_badges[$ip] = " <span class='badge badge-blue machine-badge'>🔄 EN COURS</span>";
             } elseif ($state === 'FINISHED') {
                 $time_left = $monitor_data['time_left_display'] ?? 0;
                 if ($time_left > 0) {
                     $countdown_str = sprintf("%02dm", ceil($time_left / 60));
-                    $machine_badges[$ip] = " <span class='badge machine-badge machine-badge-done'>✨ FERTIG ({$countdown_str})</span>";
+                    $machine_badges[$ip] = " <span class='badge machine-badge machine-badge-done'>✨ TERMINÉ ({$countdown_str})</span>";
                 }
             }
         }
@@ -183,7 +183,7 @@ foreach ($rooms as $name => $data) {
                     $display_label .= $machine_badges[$ip];
                 }
                 if ($is_offline) {
-                    $display_label .= " <small class='offline-note'>⚠️ Offline</small>";
+                    $display_label .= " <small class='offline-note'>⚠️ Hors ligne</small>";
                 }
 
                 $dev_list[] = [
@@ -236,14 +236,14 @@ $autarkie = !$haus_online ? null : (($v_haus > 0) ? min(round(($solar_watt / $ge
 <div class="container">
 
     <div class="room-card strom-total">
-        <div class="room-title"><span>⚡</span> GESAMTVERBRAUCH</div>
+        <div class="room-title"><span>⚡</span> CONSOMMATION TOTALE</div>
         <div class="strom-total-value">
-            <?= round($gesamt_conso) ?> <span>Watt</span>
+            <?= round($gesamt_conso) ?> <span>Watts</span>
         </div>
 
         <div class="strom-gauge-first">
             <div class="strom-gauge-head">
-                <div class="strom-gauge-label">Abdeckung (Summe Räume)</div>
+                <div class="strom-gauge-label">Couverture (somme des pièces)</div>
                 <div class="strom-gauge-value text-green"><?= $abdeckung ?>%</div>
             </div>
             <div class="strom-gauge-bar">
@@ -253,7 +253,7 @@ $autarkie = !$haus_online ? null : (($v_haus > 0) ? min(round(($solar_watt / $ge
 
         <div>
             <div class="strom-gauge-head">
-                <div class="strom-gauge-label">Autarkie (Solar)</div>
+                <div class="strom-gauge-label">Autonomie (solaire)</div>
                 <div class="strom-gauge-value text-solar"><?= $autarkie ?? '--' ?>%</div>
             </div>
             <div class="strom-gauge-bar">
@@ -264,15 +264,15 @@ $autarkie = !$haus_online ? null : (($v_haus > 0) ? min(round(($solar_watt / $ge
 
     <div class="sha-counters-grid">
         <div class="room-card strom-counter">
-            <div class="strom-counter-name">VERTEILER HAUS<?= $einspeisung > 0 ? ' · EINSPEISUNG' : '' ?></div>
+            <div class="strom-counter-name">TABLEAU MAISON<?= $einspeisung > 0 ? ' · INJECTION' : '' ?></div>
             <div class="strom-counter-value <?= $einspeisung > 0 ? 'text-green' : 'text-accent' ?>"><?= round($v_haus) ?> W</div>
         </div>
         <div class="room-card strom-counter">
-            <div class="strom-counter-name">SOLAR</div>
+            <div class="strom-counter-name">SOLAIRE</div>
             <div class="strom-counter-value text-solar"><?= round($solar_watt) ?> W</div>
         </div>
         <div class="room-card strom-counter">
-            <div class="strom-counter-name">VERTEILER BBH</div>
+            <div class="strom-counter-name">TABLEAU CABANON</div>
             <div class="strom-counter-value text-green"><?= round($v_bbh) ?> W</div>
         </div>
     </div>

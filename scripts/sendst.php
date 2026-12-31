@@ -18,7 +18,7 @@ $state_ok = in_array($state, ['on', 'off'], true);
 
 $error = null;
 if (!$state_ok) {
-    $error = 'Ungültiger Befehl';
+    $error = 'Commande invalide';
 } elseif ($ipexpl[0] == 172 && $ipexpl[1] == 18) {
     if ($master === "all") {
         // Volet => pause avant l'envoi (secondes), pour ne pas mélanger les trames radio
@@ -34,11 +34,11 @@ if (!$state_ok) {
     foreach ($shutters as $id => $pause) {
         sleep($pause);
         if (!send_shutter($master === "all" ? 'D' : $master, (string)$id, $state)) {
-            $error = '433-MHz-Gateway antwortet nicht';
+            $error = 'La passerelle 433 MHz ne répond pas';
         }
     }
 } else {
-    $error = 'Zugriff verweigert';
+    $error = 'Accès refusé';
 }
 
 if ($ajax) {
