@@ -44,7 +44,7 @@ if (!$cloud_raw && file_exists($cache_file)) {
 
 $api_data = $cloud_raw ? json_decode($cloud_raw, true) : [];
 
-$cloud_temp = isset($api_data['current_weather']['temperature']) ? round($api_data['current_weather']['temperature'], 1) : '--';
+$cloud_temp = isset($api_data['current_weather']['temperature']) ? number_format($api_data['current_weather']['temperature'], 1, '.', '') : '--';
 $cloud_wind = isset($api_data['current_weather']['windspeed']) ? round($api_data['current_weather']['windspeed'], 1) : '--';
 $cloud_code = $api_data['current_weather']['weathercode'] ?? null;
 
@@ -75,19 +75,24 @@ $wmo_info = get_wmo_weather_info($cloud_code);
 // --- 3. RÉCUPÉRATION DES DONNÉES LOCALES (NETATMO) ---
 $weather_file = __DIR__ . '/data/weather.json';
 $weather_json = file_exists($weather_file) ? json_decode(@file_get_contents($weather_file), true) : [];
-$netatmo = [];
+$all_sensors = [];
 
 if (is_array($weather_json)) {
     foreach ($weather_json as $mod) {
         $raw_name = $mod['name'] ?? '';
-        $name = $raw_name;
+        if ($raw_name === 'Regenwasser') continue;
 
+        $name = $raw_name;
         if ($name === "Station (Innen)") $name = "Esszimmer";
         if ($name === "Keller") $name = "Arbeitszimmer";
         if ($name === "WG") $name = "Wintergarten";
 
         $mod['display_name'] = $name;
-        $netatmo[$raw_name] = $mod;
+        $mod['sensor_label'] = 'Netatmo';
+        if (isset($mod['temp']) && is_numeric($mod['temp'])) {
+            $mod['temp'] = (float)$mod['temp'];
+        }
+        $all_sensors[] = $mod;
     }
 }
 
@@ -111,21 +116,23 @@ if ($bz_temp === null || $bz_temp == 154) {
         $tasmota_data = json_decode($tasmota_raw, true);
         $sns = $tasmota_data['StatusSNS']['SI7021'] ?? ($tasmota_data['SI7021'] ?? null);
         if ($sns) {
-            $bz_temp = $sns['Temperature'] ?? '--';
-            $bz_hum  = $sns['Humidity'] ?? '--';
+            $bz_temp = $sns['Temperature'] ?? null;
+            $bz_hum  = $sns['Humidity'] ?? null;
             $bz_dew  = $sns['DewPoint'] ?? null;
         }
     }
 }
 
 if ($bz_temp !== null && $bz_temp != 154) {
-    $netatmo['Badezimmer_Tasmota'] = [
+    $all_sensors[] = [
         'name'         => 'Badezimmer_Tasmota',
         'display_name' => 'Badezimmer',
+        'sensor_label' => 'Tasmota',
         'type'         => 'Indoor',
-        'temp'         => $bz_temp,
-        'hum'          => $bz_hum,
-        'dew'          => $bz_dew
+        'temp'         => is_numeric($bz_temp) ? (float)$bz_temp : null,
+        'hum'          => $bz_hum ?? '--',
+        'dew'          => $bz_dew,
+        'battery'      => null // Alimenté par câble
     ];
 }
 
@@ -134,32 +141,86 @@ if (!empty($live_devices)) {
     foreach ($live_devices as $mac => $dev_info) {
         $mqtt_name = $dev_info['mqtt_name'] ?? '';
         if (stripos($mqtt_name, 'govee_') === 0) {
-            $room_name = ucfirst(substr($mqtt_name, 6)); // Ex: govee_Wohnzimmer -> Wohnzimmer
-            $netatmo['Govee_' . $mac] = [
+            $raw_room = ucfirst(str_replace('_', ' ', substr($mqtt_name, 6)));
+            $g_temp = $dev_info['temperature'] ?? null;
+            $all_sensors[] = [
                 'name'         => $mqtt_name,
-                'display_name' => $room_name,
+                'display_name' => $raw_room,
+                'sensor_label' => $raw_room,
                 'type'         => 'Indoor',
-                'temp'         => $dev_info['temperature'] ?? '--',
+                'temp'         => ($g_temp !== null && is_numeric($g_temp)) ? (float)$g_temp : null,
                 'hum'          => $dev_info['humidity'] ?? '--',
-                'battery'      => $dev_info['battery'] ?? null,
+                'battery'      => isset($dev_info['battery']) ? (int)$dev_info['battery'] : null,
             ];
         }
     }
 }
 
-$local_temp = $netatmo['Aussen']['temp'] ?? null;
-$local_hum  = $netatmo['Aussen']['hum'] ?? null;
+// --- 6. REGROUPEMENT PAR PIÈCE & MAPPING DES SOUS-CAPTEURS ---
+// Permet d'associer plusieurs sondes (ex: Bureau Top/Mid/Bas) à une même pièce
+$room_mapping = [
+    'bureau top' => ['room' => 'Arbeitszimmer', 'label' => 'Top'],
+    'bureau mid' => ['room' => 'Arbeitszimmer', 'label' => 'Mid'],
+    'bureau bas' => ['room' => 'Arbeitszimmer', 'label' => 'Bas'],
+];
+
+// Ordre de tri souhaité des sous-capteurs dans une pièce multi-sondes
+$sub_order = ['Netatmo' => 1, 'Top' => 2, 'Mid' => 3, 'Bas' => 4];
+
+$grouped_rooms = [];
+$local_temp = null;
+
+foreach ($all_sensors as $mod) {
+    $raw = $mod['name'] ?? '';
+    $d_name = $mod['display_name'] ?? 'Inconnu';
+    $key_lower = strtolower(trim($d_name));
+
+    if ($raw === 'Aussen') {
+        $room_key = 'Aussen';
+        $sub_label = 'Station';
+        if (isset($mod['temp']) && is_numeric($mod['temp'])) {
+            $local_temp = $mod['temp'];
+        }
+    } elseif (isset($room_mapping[$key_lower])) {
+        $room_key = $room_mapping[$key_lower]['room'];
+        $sub_label = $room_mapping[$key_lower]['label'];
+    } else {
+        $room_key = $d_name;
+        $sub_label = $mod['sensor_label'] ?? $d_name;
+    }
+
+    // Gestion de l'alimentation
+    if ($d_name === 'Esszimmer' || $raw === 'Station (Innen)') {
+        $battery = null; // Secteur
+    } elseif (array_key_exists('battery', $mod)) {
+        $battery = $mod['battery'];
+    } else {
+        $battery = 100;
+    }
+
+    $mod['resolved_label'] = $sub_label;
+    $mod['resolved_battery'] = $battery;
+
+    if (!isset($grouped_rooms[$room_key])) {
+        $grouped_rooms[$room_key] = [
+            'room_name' => $room_key,
+            'is_garten' => ($room_key === 'Aussen'),
+            'sensors'   => []
+        ];
+    }
+    $grouped_rooms[$room_key]['sensors'][] = $mod;
+}
+
+// Placement de la station extérieure ('Aussen') en 1ère position
+if (isset($grouped_rooms['Aussen'])) {
+    $aussen_group = $grouped_rooms['Aussen'];
+    unset($grouped_rooms['Aussen']);
+    $grouped_rooms = ['Aussen' => $aussen_group] + $grouped_rooms;
+}
 
 $ecart = ($local_temp !== null && is_numeric($cloud_temp)) 
-    ? round(abs($local_temp - $cloud_temp), 1) 
+    ? number_format(abs($local_temp - (float)$cloud_temp), 1, '.', '') 
     : '--';
-
-// Placement du module extérieur ('Aussen') en 1ère position
-if (isset($netatmo['Aussen'])) {
-    $aussen = $netatmo['Aussen'];
-    unset($netatmo['Aussen']);
-    $netatmo = ['Aussen' => $aussen] + $netatmo;
-}
 ?>
 
 <!-- 🌤️ BANDEAU OPEN-METEO -->
@@ -189,7 +250,7 @@ if (isset($netatmo['Aussen'])) {
             for($i = 1; $i <= 4; $i++): 
                 $target_hour = $current_hour + $i;
                 $ft = isset($api_data['hourly']['temperature_2m'][$target_hour]) 
-                    ? round($api_data['hourly']['temperature_2m'][$target_hour], 1) 
+                    ? number_format($api_data['hourly']['temperature_2m'][$target_hour], 1, '.', '') 
                     : '--'; 
                 $f_code = $api_data['hourly']['weathercode'][$target_hour] ?? null;
                 $f_icon = get_wmo_weather_info($f_code)['icon'];
@@ -203,60 +264,121 @@ if (isset($netatmo['Aussen'])) {
     </div>
 </div>
 
-<!-- 🌡️ GRILLE UNIFIÉE DE TOUS LES MODULES -->
+<!-- 🌡️ GRILLE UNIFIÉE REGROUPÉE PAR PIÈCE -->
 <div class="weather-grid">
-    <?php if (!empty($netatmo)): ?>
-        <?php foreach ($netatmo as $mod):
-            $raw = $mod['name'] ?? '';
-            if ($raw === 'Regenwasser') continue;
+    <?php if (!empty($grouped_rooms)): ?>
+        <?php foreach ($grouped_rooms as $group):
+            $sensors = $group['sensors'];
+            $is_garten = $group['is_garten'];
+            $room_name = $group['room_name'];
+            $sensor_count = count($sensors);
 
-            $displayName = $mod['display_name'] ?? 'Inconnu';
-            $type = $mod['type'] ?? 'Indoor';
-            $temp = isset($mod['temp']) ? round($mod['temp'], 1) : '--';
-            $hum = $mod['hum'] ?? '--';
-            $co2 = $mod['co2'] ?? null;
-            $dew = $mod['dew'] ?? null;
-            $battery = ($displayName === 'Esszimmer' || $raw === 'Station (Innen)') ? null : (isset($mod['battery']) ? (int)$mod['battery'] : null);
+            // Tri des sous-capteurs si plusieurs dans la même pièce
+            if ($sensor_count > 1) {
+                usort($sensors, function($a, $b) use ($sub_order) {
+                    $oa = $sub_order[$a['resolved_label']] ?? 99;
+                    $ob = $sub_order[$b['resolved_label']] ?? 99;
+                    return $oa <=> $ob;
+                });
+            }
 
-            $is_garten = ($raw === 'Aussen');
+            // Calcul de la moyenne et du delta si multi-capteurs
+            $valid_temps = [];
+            foreach ($sensors as $s) {
+                if (isset($s['temp']) && is_numeric($s['temp'])) {
+                    $valid_temps[] = (float)$s['temp'];
+                }
+            }
+
+            if ($sensor_count > 1 && count($valid_temps) > 0) {
+                $avg_temp = number_format(array_sum($valid_temps) / count($valid_temps), 1, '.', '');
+                $delta_temp = count($valid_temps) > 1 
+                    ? number_format(max($valid_temps) - min($valid_temps), 1, '.', '') 
+                    : '0.0';
+            } else {
+                $avg_temp = isset($valid_temps[0]) ? number_format($valid_temps[0], 1, '.', '') : '--';
+                $delta_temp = null;
+            }
+
             if ($is_garten) {
-                $displayName = 'STATION S.H.A.';
+                $displayTitle = 'STATION S.H.A.';
                 $badgeText = 'Extérieur';
                 $badgeClass = 'badge-blue';
                 $icon = $rooms['Garten']['icon'] ?? $rooms['Haus']['icon'] ?? '🏡';
                 $card_extra_class = 'weather-card-outdoor';
             } else {
-                $badgeText = 'Intérieur';
-                $badgeClass = 'badge-blue';
-                $icon = $rooms[$displayName]['icon'] ?? '🌡️';
+                $displayTitle = $room_name;
+                $badgeText = ($sensor_count > 1) ? "Δ {$delta_temp}°C" : 'Intérieur';
+                $badgeClass = ($sensor_count > 1) ? 'badge-yellow' : 'badge-blue';
+                $icon = $rooms[$room_name]['icon'] ?? '🌡️';
                 $card_extra_class = '';
             }
         ?>
         <div class="room-card weather-card <?= $card_extra_class; ?>">
             <div class="room-head">
                 <div class="room-title">
-                    <span><?= $icon; ?></span> <?= strtoupper(htmlspecialchars($displayName)); ?>
+                    <span><?= $icon; ?></span> <?= strtoupper(htmlspecialchars($displayTitle)); ?>
                 </div>
                 <span class="badge <?= $badgeClass; ?>"><?= $badgeText; ?></span>
             </div>
+
             <div class="weather-body">
                 <div class="temp-display">
-                    <div class="temp-val"><?= $temp; ?><span class="temp-unit">°C</span></div>
+                    <div class="temp-val"><?= $avg_temp; ?><span class="temp-unit">°C</span></div>
                 </div>
-                <div class="info-row">
-                    <div class="badge-info badge-blue">💧 HUM: <?= $hum; ?>%</div>
-                    <?php if (!empty($co2)): ?>
-                    <div class="badge-info <?= ($co2 > 1000) ? 'badge-orange' : ''; ?>">CO2: <?= $co2; ?> ppm</div>
-                    <?php endif; ?>
-                    <?php if ($is_garten): ?>
-                    <div class="badge-info">📍 Sangenstedt</div>
-                    <?php endif; ?>
-                    <?php if ($battery !== null): ?>
-                    <div class="badge-info <?= ($battery <= 20) ? 'badge-orange' : ''; ?>">
-                        <?= ($battery <= 20) ? '🪫' : '🔋'; ?> <?= $battery; ?>%
+
+                <?php if ($sensor_count === 1): 
+                    $s = $sensors[0];
+                    $hum = $s['hum'] ?? '--';
+                    $co2 = $s['co2'] ?? null;
+                    $battery = $s['resolved_battery'];
+                ?>
+                    <!-- AFFICHAGE CLASSIQUE (1 CAPTEUR) -->
+                    <div class="info-row">
+                        <?php if ($battery !== null): ?>
+                            <div class="badge-info <?= ($battery <= 20) ? 'badge-orange' : ''; ?>">
+                                <?= ($battery <= 20) ? '🪫' : '🔋'; ?> <?= $battery; ?>%
+                            </div>
+                        <?php else: ?>
+                            <div class="badge-info badge-blue" title="Alimenté par câble / Secteur">⚡ Secteur</div>
+                        <?php endif; ?>
+
+                        <div class="badge-info badge-blue">💧 HUM: <?= $hum; ?>%</div>
+
+                        <?php if (!empty($co2)): ?>
+                            <div class="badge-info <?= ($co2 > 1000) ? 'badge-orange' : ''; ?>">CO2: <?= $co2; ?> ppm</div>
+                        <?php endif; ?>
+
+                        <?php if ($is_garten): ?>
+                            <div class="badge-info">📍 Sangenstedt</div>
+                        <?php endif; ?>
                     </div>
-                    <?php endif; ?>
-                </div>
+
+                <?php else: ?>
+                    <!-- AFFICHAGE MULTI-CAPTEURS (MOYENNE + DÉTAIL DES SONDES) -->
+                    <div style="display: flex; flex-direction: column; gap: 6px; margin-top: 8px; width: 100%;">
+                        <?php foreach ($sensors as $s): 
+                            $st = (isset($s['temp']) && is_numeric($s['temp'])) ? number_format($s['temp'], 1, '.', '') . '°' : '--';
+                            $sh = $s['hum'] ?? '--';
+                            $sco2 = $s['co2'] ?? null;
+                            $sbatt = $s['resolved_battery'];
+                        ?>
+                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 5px 10px; background: rgba(255,255,255,0.04); border-radius: 6px; font-size: 0.85em;">
+                            <span style="font-weight: 600; opacity: 0.9;"><?= htmlspecialchars($s['resolved_label']); ?></span>
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <span style="font-weight: bold; color: #f5b041;"><?= $st; ?></span>
+                                <span style="opacity: 0.8;">💧<?= $sh; ?>%</span>
+                                <?php if (!empty($sco2)): ?>
+                                    <span style="<?= ($sco2 > 1000) ? 'color: #e67e22; font-weight: bold;' : 'opacity: 0.8;'; ?>">CO2:<?= $sco2; ?></span>
+                                <?php endif; ?>
+                                <?php if ($sbatt !== null): ?>
+                                    <span style="font-size: 0.85em; opacity: 0.75;"><?= ($sbatt <= 20) ? '🪫' : '🔋'; ?><?= $sbatt; ?>%</span>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
         <?php endforeach; ?>
