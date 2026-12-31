@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Versions des serveurs, routeurs et applications, avec les mises à jour et les failles connues.
 
-À lancer sur l'hôte (cron root, une fois par jour) : il interroge Docker, apt, Zabbix et les routeurs,
+À lancer sur l'hôte (cron root, une fois par jour) : il interroge Docker, apt, le NAS et les serveurs distants (SSH, lecture seule) et les routeurs,
 puis des sources publiques, et écrit data/system_info.json pour info.php.
 Seuls des noms de produits sont envoyés aux sources publiques, jamais une donnée de la maison.
 """
@@ -24,6 +24,7 @@ import requests
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_FILE = os.path.join(BASE_DIR, "data", "system_info.json")
 APP_CONF = os.path.join(BASE_DIR, "config", "app.conf")
+BACKUP_CONF = "/etc/sha_backup.conf"
 HOME_CONF = os.path.join(BASE_DIR, "config", "home_structure.conf")
 
 EOL_URL = "https://endoflife.date/api/{}.json"
@@ -32,6 +33,11 @@ KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulner
 EXPLOITDB_URL = "https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv"
 NVD_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 DEBSECAN_URL = "https://security-tracker.debian.org/tracker/debsecan/release/1/{}"
+# Applications cherchées sur les serveurs lus par SSH : paquet source Debian -> nom affiché.
+# Pas Bind, Samba ni PostgreSQL : leurs bibliothèques sont souvent installées sans le serveur
+SERVER_APPS = {"apache2": "Apache", "nginx": "Nginx", "mariadb": "MariaDB",
+               "redis": "Redis", "openssh": "OpenSSH", "zabbix": "Agent Zabbix", "postfix": "Postfix", "dovecot": "Dovecot",
+               "fail2ban": "Fail2ban", "wireguard": "WireGuard", "openvpn": "OpenVPN"}
 # Sans clé, la NVD accepte 5 requêtes par 30 secondes
 NVD_DELAY = 6.5
 
@@ -346,48 +352,79 @@ def containers():
     return items
 
 
-def nas(ip, token):
-    # L'API de Zabbix n'est pas ouverte sur l'hôte : on passe par l'adresse du conteneur
-    web = run("docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}", "zabbix-web").split(" ")[0]
+def debian_package(name, source, packages, suite, release):
+    """Application installée par Debian : c'est sa base de sécurité qui compte, car Debian corrige sans changer de version."""
+    installed = dict(packages)[source]
+    short = lambda v: find(r"^(?:\d+:)?([\d.]+)", v)
+    known = [v for _, _, others, _ in ((suite and src.debsecan(suite)) or {}).get(source, []) for v in others if f"deb{release}u" in v]
+    latest = max(known, key=lambda v: vkey(short(v)), default=None)
+    return make_item(name, short(installed), latest and short(latest), None, check_debian(suite, [(source, installed)]) if suite else None)
 
-    def call(method, params):
-        res = http.post(f"http://{web}:8080/api_jsonrpc.php", timeout=10, headers={"Authorization": f"Bearer {token}"},
-                        json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
-        return res.json()["result"]
 
-    try:
-        hostid = call("hostinterface.get", {"output": ["hostid"], "filter": {"ip": ip}})[0]["hostid"]
-        host = call("host.get", {"output": ["name"], "hostids": hostid})[0]["name"]
-        values = {i["key_"]: i["lastvalue"] for i in call("item.get", {
-            "output": ["key_", "lastvalue"], "hostids": hostid, "filter": {"key_": ["system.uname", "agent.version"]}})}
-    except (requests.RequestException, ValueError, KeyError, IndexError) as e:
-        print(f"⚠️ NAS : Zabbix {type(e).__name__}", file=sys.stderr)
-        return [make_item("Debian", None, notes=["Zabbix ne donne pas les versions"])]
+def ssh_server(host, port="22", user="root"):
+    """Serveur Debian ou Ubuntu lu par SSH, sans rien y modifier. Sa clé d'hôte doit déjà être connue de root."""
+    script = ("export LC_ALL=C; cat /etc/debian_version; grep -E '^(ID|VERSION_ID|VERSION_CODENAME)=' /etc/os-release; echo KERNEL $(uname -r) $(uname -v); "
+              "echo LISTS $(stat -c %Y /var/lib/apt/lists); echo UPGRADABLE $(apt list --upgradable 2>/dev/null | grep -c 'upgradable from'); "
+              "echo NEXTCLOUD $(cat /var/www/nextcloud/version.php /var/www/html/nextcloud/version.php 2>/dev/null | grep OC_VersionString); "
+              "echo IMAGE $(dpkg-query -W -f '${Version}' linux-image-$(dpkg --print-architecture) 2>/dev/null); "
+              "echo RPI $(apt-cache policy linux-image-rpi-$(uname -r | sed 's/.*-rpi-//') 2>/dev/null); "
+              "echo DOCKER $(docker version -f '{{.Server.Version}}' 2>/dev/null); "
+              "echo PACKAGES; dpkg-query -W -f '${source:Package} ${source:Version}\\n'")
+    out = run("ssh", "-p", port, "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8", f"{user}@{host}", script)
+    if "PACKAGES" not in out:
+        return [make_item("Système", None, notes=["Pas de réponse en SSH"])]
 
-    uname = values.get("system.uname", "")
-    package = find(r"Debian (\d\S+)", uname)
-    kernel = find(r"^([\d.]+)", package)
-    # Le noyau 6.1 est celui de Debian 12, le 6.12 celui de Debian 13
-    major, suite = {(6, 1): ("12", "bookworm"), (6, 12): ("13", "trixie")}.get(vkey(kernel)[:2], (None, None))
-    items = []
-    if major:
-        cycle = next((c for c in src.eol("debian") or [] if c["cycle"] == major), {})
-        item = make_item("Debian", major, None, cycle.get("eol") or None, checked=False)
-        # Zabbix ne donne ni la version exacte ni les paquets en attente
-        item["notes"].append("Mises à jour en attente non visibles d'ici")
-        if item["level"] == "ok":
-            item["level"] = "unknown"
-        items.append(item)
-    latest = max((v for _, _, others, _ in (src.debsecan(suite) or {}).get("linux", []) for v in others
-                  if vkey(v)[:2] == vkey(kernel)[:2]), key=vkey, default=None) if suite else None
+    head, tail = out.split("PACKAGES\n", 1)
+    packages = [tuple(line.split(" ", 1)) for line in tail.splitlines() if " " in line]
+    suite, release = find(r"VERSION_CODENAME=(\w+)", head), find(r'VERSION_ID="?(\d+)', head)
+
+    notes = []
+    upgradable = int(find(r"UPGRADABLE (\d+)", head) or 0)
+    if upgradable:
+        notes.append(f"{upgradable} paquets à mettre à jour")
+    lists = int(find(r"LISTS (\d+)", head) or 0)
+    if time.time() - lists > 7 * 86400:
+        notes.append("Mises à jour plus recherchées depuis le " + time.strftime("%d/%m/%Y", time.localtime(lists)))
+    if find(r"(?m)^ID=(\w+)", head) != "debian":
+        # La base de sécurité de Debian ne vaut pas pour Ubuntu : versions et mises à jour seulement
+        release = find(r'VERSION_ID="?([\d.]+)', head)
+        cycle = next((c for c in src.eol("ubuntu") or [] if c["cycle"] == release), {})
+        items = [make_item("Ubuntu", release, None, cycle.get("eol") or None, None, notes)]
+        packages = [(name, version) for name, version in packages if name != "linux"]
+        return items + server_apps(head, packages, None, None)
+    cycle = next((c for c in src.eol("debian") or [] if c["cycle"] == release), {})
+    items = [make_item("Debian", head.split("\n", 1)[0], cycle.get("latest"), cycle.get("eol") or None, check_debian(suite, packages), notes)]
+
+    # Version complète, sans le préfixe « 1: » des paquets Raspberry Pi
+    running = find(r"KERNEL .*Debian (?:\d+:)?(\d\S+)", head)
+    kernel = find(r"^([\d.]+)", running)
+    rpi = find(r"RPI (.+)", head)
+    if rpi:
+        installed, latest = find(r"Installed: (?:\d+:)?(\d\S+)", rpi), find(r"Candidate: (?:\d+:)?(\d\S+)", rpi)
+    else:
+        installed = find(r"IMAGE (\S+)", head)
+        latest = max((v for _, _, others, _ in (src.debsecan(suite) or {}).get("linux", []) for v in others
+                      if vkey(v)[:2] == vkey(kernel)[:2]), key=vkey, default=None)
+    notes = ["Redémarrage nécessaire"] if vkey(installed) > vkey(running) else []
     items.append(make_item("Noyau Linux", kernel, latest and latest.split("-")[0], None,
-                           check_nvd("cpe:2.3:o:linux:linux_kernel", kernel, True) if kernel else None))
-    try:
-        status = http.get(f"http://{ip}/nextcloud/status.php", headers={"Host": host}, timeout=10).json()
-        items.append(product("Nextcloud", status.get("versionstring"), "nextcloud", "cpe:2.3:a:nextcloud:nextcloud_server"))
-    except (requests.RequestException, ValueError):
-        items.append(make_item("Nextcloud", None, notes=["Ne répond pas"]))
-    items.append(product("Agent Zabbix", values.get("agent.version"), "zabbix", "cpe:2.3:a:zabbix:zabbix_agent"))
+                           check_nvd("cpe:2.3:o:linux:linux_kernel", kernel, True) if kernel else None, notes))
+
+    return items + server_apps(head, packages, suite, release)
+
+
+def server_apps(head, packages, suite, release):
+    """Applications trouvées sur un serveur lu par SSH."""
+    items = []
+    nextcloud = find(r"OC_VersionString = '([\d.]+)", head)
+    if nextcloud:
+        items.append(product("Nextcloud", nextcloud, "nextcloud", "cpe:2.3:a:nextcloud:nextcloud_server"))
+    docker = find(r"DOCKER (\d\S+)", head)
+    if docker:
+        items.append(product("Docker", docker, "docker-engine", "cpe:2.3:a:docker:docker"))
+    for source in sorted({name for name, _ in packages}):
+        name = SERVER_APPS.get(source) or ("PHP" if re.fullmatch(r"php\d\.\d", source) else None)
+        if name:
+            items.append(debian_package(name, source, packages, suite, release))
     return items
 
 
@@ -432,11 +469,21 @@ def main():
         for job in [pool.submit(src.exploited), pool.submit(src.public_exploits), pool.submit(src.debsecan, "trixie"), pool.submit(src.debsecan, "bookworm")]:
             job.result()
 
+    # Le NAS utilise l'accès SSH de la sauvegarde ; les serveurs distants viennent des sections [serveur_*] de app.conf
+    nas_ip = system.get("ip_Serveur_2", "")
+    nas_port = find(r'(?m)^REMOTE_PORT="?(\d+)', run("cat", BACKUP_CONF)) or "22"
+    remote = []
+    for section in app.sections():
+        if section.startswith("serveur_") and secret(section, "host"):
+            remote.append({"title": secret(section, "nom") or section[8:], "icon": "☁️", "ip": secret(section, "host"),
+                           "items": ssh_server(secret(section, "host"), secret(section, "port") or "22", secret(section, "user") or "root")})
+
     router_ips = [v for k, v in system.items() if k.startswith("ip_routeur_")]
     groups = [
         {"title": "Serveur principal", "icon": "🖥️", "ip": system.get("ip_Serveur_1", ""), "items": main_server()},
         {"title": "Applications", "icon": "📦", "ip": system.get("ip_Serveur_1", ""), "items": containers()},
-        {"title": "NAS", "icon": "🗄️", "ip": system.get("ip_Serveur_2", ""), "items": nas(system.get("ip_Serveur_2", ""), secret("zabbix", "api_token"))},
+        {"title": "NAS", "icon": "🗄️", "ip": nas_ip, "items": ssh_server(nas_ip, nas_port)},
+        *remote,
         {"title": "Routeurs", "icon": "📡", "ip": "", "items": routers(router_ips, secret("openwrt", "username"), secret("openwrt", "password"))},
     ]
     data = {"time": int(time.time()), "errors": sorted(src.errors), "groups": groups}
