@@ -45,6 +45,21 @@ function is_configured_pc($ip, $conf_path = null) {
     }
     return false;
 }
+
+/**
+ * Exécute toutes les commandes et renvoie true seulement si aucune n'a échoué
+ */
+function run_cmds(array $cmds) {
+    $ok = true;
+    foreach ($cmds as $cmd) {
+        $output = [];
+        $code = 1;
+        @exec($cmd, $output, $code);
+        if ($code !== 0) $ok = false;
+    }
+    return $ok;
+}
+
 if (!function_exists('handle_device_action')) {
     /**
      * Traite les actions interactives (Tasmota, ADB Android, Gradation OpenBeken, etc.)
@@ -109,7 +124,7 @@ if (!function_exists('handle_device_action')) {
                 
                 // Utilisation de escapeshellarg() pour éviter tout problème de guillemets dans le exec
                 $cmd = "mosquitto_pub " . $auth_part . " -t " . escapeshellarg($topic) . " -m " . escapeshellarg($payload) . " > /dev/null 2>&1";
-                @exec($cmd);
+                $ok = run_cmds([$cmd]);
 
             } else {
                 // ==========================================
@@ -117,13 +132,20 @@ if (!function_exists('handle_device_action')) {
                 // ==========================================
                 
                 // Étape A : On applique l'intensité sur le canal 1
-                @exec("mosquitto_pub $auth_part -t " . escapeshellarg($mqtt_name . '/1/set') . " -m '{$value}' > /dev/null 2>&1");
+                $cmds = [];
+                $cmds[] = "mosquitto_pub $auth_part -t " . escapeshellarg($mqtt_name . '/1/set') . " -m '{$value}' > /dev/null 2>&1";
 
                 // Étape B : Sécurité - On s'assure que la lampe est déverrouillée (1)
-                @exec("mosquitto_pub $auth_part -t " . escapeshellarg($mqtt_name . '/led_enableAll') . " -m '1' > /dev/null 2>&1");
+                $cmds[] = "mosquitto_pub $auth_part -t " . escapeshellarg($mqtt_name . '/led_enableAll') . " -m '1' > /dev/null 2>&1";
 
                 // Étape C : On force le canal 0 (couleur) à 0 à chaque changement
-                @exec("mosquitto_pub $auth_part -t " . escapeshellarg($mqtt_name . '/0/set') . " -m '0' > /dev/null 2>&1");
+                $cmds[] = "mosquitto_pub $auth_part -t " . escapeshellarg($mqtt_name . '/0/set') . " -m '0' > /dev/null 2>&1";
+                $ok = run_cmds($cmds);
+            }
+
+            if (!$ok) {
+                echo json_encode(['success' => false, 'message' => 'MQTT-Befehl fehlgeschlagen']);
+                exit;
             }
                 // 💾 [A.S.H.E.S. FEATURE] SAUVEGARDE PERSISTANTE LOCALE DU DIMMER
                             $local_states_file = dirname($cache_file) . '/dimmer_states.json';
@@ -217,12 +239,11 @@ if (!function_exists('handle_device_action')) {
                         'new_state' => $target_state
                     ]);
                 } else {
-                    // Échec de la commande mosquitto_pub (Décommente pour débugger au besoin)
-                    /*echo json_encode([
+                    // Échec de la commande mosquitto_pub
+                    echo json_encode([
                         'success' => false, 
-                        'message' => 'MQTT Exec Error (Code ' . $return_var . ')',
-                        'error_details' => implode(' ', $output)
-                    ]);*/
+                        'message' => 'MQTT-Befehl fehlgeschlagen (Code ' . $return_var . ')'
+                    ]);
                 }
                 exit;
             }
@@ -279,8 +300,11 @@ if (!function_exists('handle_device_action')) {
                         echo json_encode(['success' => false, 'message' => 'WOL-Paket Android Fehler']);
                     }
                 } else {
-                    @exec("adb -s " . escapeshellarg($ip) . " shell input keyevent 223");
-                    echo json_encode(['success' => true, 'new_state' => 'OFF']);
+                    if (run_cmds(["adb -s " . escapeshellarg($ip) . " shell input keyevent 223 2>&1"])) {
+                        echo json_encode(['success' => true, 'new_state' => 'OFF']);
+                    } else {
+                        echo json_encode(['success' => false, 'message' => 'ADB-Befehl fehlgeschlagen']);
+                    }
                 }
                 exit;
             }
@@ -288,16 +312,21 @@ if (!function_exists('handle_device_action')) {
 // --- CAS EXCLUSIF : OPENBEKEN (SÉCURISÉ) ---
             if (strpos($relay_or_mac, 'obk') === 0) {
                 $safe_topic = escapeshellarg($relay_or_mac);
+                $cmds = [];
                 if ($target_state === 'OFF') {
-                    @exec("mosquitto_pub $auth_part -t {$safe_topic}'/led_enableAll' -m '0' > /dev/null 2>&1");
-                    @exec("mosquitto_pub $auth_part -t {$safe_topic}'/1/set' -m '0' > /dev/null 2>&1");
+                    $cmds[] = "mosquitto_pub $auth_part -t {$safe_topic}'/led_enableAll' -m '0' > /dev/null 2>&1";
+                    $cmds[] = "mosquitto_pub $auth_part -t {$safe_topic}'/1/set' -m '0' > /dev/null 2>&1";
                 } else {
-                    @exec("mosquitto_pub $auth_part -t {$safe_topic}'/led_enableAll' -m '1' > /dev/null 2>&1");
-                    @exec("mosquitto_pub $auth_part -t {$safe_topic}'/1/set' -m '100' > /dev/null 2>&1");
+                    $cmds[] = "mosquitto_pub $auth_part -t {$safe_topic}'/led_enableAll' -m '1' > /dev/null 2>&1";
+                    $cmds[] = "mosquitto_pub $auth_part -t {$safe_topic}'/1/set' -m '100' > /dev/null 2>&1";
                 }
-                @exec("mosquitto_pub $auth_part -t {$safe_topic}'/0/set' -m '0' > /dev/null 2>&1");
+                $cmds[] = "mosquitto_pub $auth_part -t {$safe_topic}'/0/set' -m '0' > /dev/null 2>&1";
 
-                echo json_encode(['success' => true, 'new_state' => $target_state]);
+                if (run_cmds($cmds)) {
+                    echo json_encode(['success' => true, 'new_state' => $target_state]);
+                } else {
+                    echo json_encode(['success' => false, 'message' => 'MQTT-Befehl fehlgeschlagen']);
+                }
                 exit;
             }
 

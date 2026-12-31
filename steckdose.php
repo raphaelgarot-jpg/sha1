@@ -1,8 +1,10 @@
 <?php
-include("header.php");
+// Actions AJAX traitées AVANT header.php : la réponse doit être du JSON pur
+ini_set('display_errors', 0);
 require_once("core/functions.php");
-
 handle_device_action();
+
+include("header.php");
 
 $rooms = parse_ini_file('config/home_structure.conf', true);
 $defaults = $rooms['Defaults'] ?? [];

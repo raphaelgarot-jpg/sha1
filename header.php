@@ -29,7 +29,7 @@ $rooms = parse_ini_file($config_path, true);
     <link rel="icon" type="image/png" href="/assets/img/favicon.png">
     <link rel="stylesheet" href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/assets/css/style.css') ?>">
 
-    <script src="core/functions.js"></script>
+    <script src="core/functions.js?v=<?= filemtime(__DIR__ . '/core/functions.js') ?>"></script>
     <script>
         const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
 

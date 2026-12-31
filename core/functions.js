@@ -91,11 +91,11 @@ function initDeviceToggles() {
             btn.style.opacity = "1";
             btn.disabled = false;
 
+            var data;
             try {
-                var cleanJson = text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1);
-                var data = JSON.parse(cleanJson);
+                data = JSON.parse(text);
             } catch(e) {
-                var data = { success: true, new_state: nextAction };
+                data = { success: false, message: "Ungültige Serverantwort." };
             }
 
             if (data.success) {
@@ -107,7 +107,8 @@ function initDeviceToggles() {
         .catch(error => {
             btn.style.opacity = "1";
             btn.disabled = false;
-            updateDeviceUI(btn, devRow, nextAction);
+            // Résultat inconnu : on garde l'état affiché, le refresh de 10s fera foi
+            alert("❌ Fehlgeschlagen: " + error.message);
         });
     });
 }
@@ -184,6 +185,10 @@ function sendOBKDimmer(ip, action, value) {
     fetch('steckdose.php', { method: 'POST', body: formData })
     .then(r => r.json())
     .then(data => {
+        if (!data.success) {
+            alert("❌ Dimmer fehlgeschlagen: " + (data.message || "Kommunikationsfehler."));
+            return;
+        }
         console.log('S.H.A. Gradation envoyée :', action, value + '%');
     })
     .catch(err => {
