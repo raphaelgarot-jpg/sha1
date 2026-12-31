@@ -12,7 +12,7 @@ This repository is a personal project, custom-built to match the physical, hardw
 Yes, I extensively use various AI models (Gemini, Claude, Devstral, Qwen, etc.) throughout this codebase. This project serves as my hands-on laboratory to learn and experiment AI-driven software engineering and Linux-administration.
 
 ### 🌐 Language Note
-Please note that you will encounter mixed **French** and **German** terminology across the interface, codebase, and documentation (e.g., *Steckdosen, Heizung, Strom, Haushalt, Keller*). This reflects my personal environment as a French national residing in Germany!
+The interface is in **French**, but you will still encounter **German** terminology in the codebase: file names, configuration keys and sensor names (e.g., *Steckdose, Heizung, Strom, Keller*). This reflects my personal environment as a French national residing in Germany!
 
 ### 🛡️ Security & Feedback
 While this is a personal home architecture project, feel free to open an issue or share feedback if you spot any obvious security vulnerabilities, leaks, or unhidden confidential information that may have escaped the `.gitignore` rules or that would have escaped my attention.
@@ -51,8 +51,8 @@ The A.S.H.E.S. architecture relies on **instantaneous refreshing with minimal la
                                ▼
    ┌─────────────────────────────────────────────────────────┐
    │              PHP 8.2 Web Interface / JS Core            │
-   │ (Dashboard, Steckdosen, Rollläden, Wetter, Heizung,     │
-   │  Strom, Haushalt)                                       │
+   │ (Accueil, Prises & Lumières, Volets, Météo, Chauffage,  │
+   │  Électricité, Ménage)                                   │
    └─────────────────────────────────────────────────────────┘
 ```
 
@@ -76,29 +76,29 @@ Everything runs in Docker behind Nginx Proxy Manager. The compose file lives out
 
 ## ✨ Main Features
 
-### 1. 🔌 Steckdosen & Lights (Device Control)
+### 1. 🔌 Prises & Lumières (Device Control)
 - **Multi-protocol**: Native support for Tasmota, Shelly Gen1/2/3 (RPC), OpenBeken, and virtual switches.
 - **Dynamic Dimming**: Management of Dimmers (OpenBeken & Shelly Dimmer 2) with persistent state saving.
 - **PC & Media Management**: Wake-On-LAN startup (via Docker UDP relay) and remote shutdown for Windows (net RPC) / Android (ADB keyevents).
 
-### 2. ⚡ Strom (Energy Monitoring & Self-Consumption)
+### 2. ⚡ Électricité (Energy Monitoring & Self-Consumption)
 - **Real-Time Telemetry**: Instant readout of main meters (Shelly 3EM / Pro 3EM) and PV solar production.
 - **Automated Calculations**:
   - **Coverage Rate** (%): Ratio of identified room/device consumption relative to the whole-house consumption.
   - **Solar Autarky** (%): Percentage of total consumption covered by PV solar production.
 - **Smart Cross-Subtraction**: Automatic deduction of sub-device power draw from sub-meters to prevent double counting (e.g., Family PC power deducted from Network Rack block).
 
-### 3. 🔥 Heizung (Climate & Thermal Subsystem)
+### 3. 🔥 Chauffage (Climate & Thermal Subsystem)
 - **MAX! EQ-3 Control**: Decoupled Python daemon (`scripts/maxcube_cul_daemon.py`) driving a Cube flashed with a-culfw, fed by JSON command tickets (`data/heiz_cmd.json`). It replaces the former Node.js daemon (`scripts/maxcube_daemon.js`), kept for reference only.
 - **Daikin Control**: `scripts/daikin_daemon.py` reads and controls two units through the Onecta cloud API (200 requests per day, so one poll every 15 minutes).
 - **Setpoint Management**: Temperature adjustments, tempered BOOST mode, and automatic window-open detection.
 
-### 4. 🧹 Haushalt (Task Manager & Cleanliness Score)
+### 4. 🧹 Ménage (Task Manager & Cleanliness Score)
 - **Dynamic Cleanliness Engine**: Room-by-room and global cleanliness score calculation (100% down to -100% for overdue tasks), calculated based on task effort level (1–5) and time elapsed against defined frequencies.
 - **Daily Targets**: Automated daily selection cached on disk (`data/daily_tasks_cache.json`), balancing quick wins and heavier chores.
 - **Modern Modal UI**: Add/edit tasks seamlessly without reloads, including manual updates of last-accomplished timestamps (`datetime-local`).
 
-### 5. 🪟 Rollläden & ☁️ Wetter / CO2
+### 5. 🪟 Volets & ☁️ Météo / CO2
 - **Roller Shutters**: 433MHz UDP frame transmission via ITGW gateway.
 - **Netatmo Weather & Air Quality**: Automated indoor CO2 tracking (`Keller`), plus indoor sensors (Netatmo, Govee, Tasmota).
 - **CO2 Fan Regulation** *(currently disabled)*: `scripts/co2_check.php` can drive an extractor fan and a Wemos MAX7219 display, but its cron job is switched off.

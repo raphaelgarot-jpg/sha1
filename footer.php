@@ -13,7 +13,7 @@ if (file_exists($version_path)) {
 <footer class="sha-footer">
     <div class="footer-container">
         <div class="footer-left">
-            <span class="ashes-glossary">A.S.H.E.S.</span> 🐦‍🔥 <span>2026</span> 
+            <span class="ashes-glossary">A.S.H.E.S.</span> 🐦‍🔥 <span>2027</span> 
         </div>
         
         <div class="footer-right">
