@@ -18,6 +18,7 @@ if (file_exists($version_path)) {
         
         <div class="footer-right">
             <span class="status-item">⚙️ <?php echo $display_version; ?></span>
+            <span class="status-item" title="Temps de génération de la page par le serveur">⚡ <?php echo round((microtime(true) - $_SERVER['REQUEST_TIME_FLOAT']) * 1000); ?> ms</span>
             <span class="status-item">🕒 <?php echo date('H:i'); ?></span>
         </div>
     </div>
