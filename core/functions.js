@@ -115,6 +115,87 @@ function initDeviceToggles() {
     });
 }
 
+// ==========================================
+// SCÉNARIOS (BOUTONS GROUPÉS DE STECKDOSEN)
+// ==========================================
+// Les noms doivent correspondre aux labels de home_structure.conf ; wait est en secondes.
+// marker : appareil dont l'état indique si le scénario est actif (repris dans steckdose.php)
+const SCENARIOS = {
+    gaming: {
+        marker: 'Licht Gaming Raf',
+        confirmOff: '⚠️ Gaming-Modus beenden? PC Raf und PC Monitor werden sofort heruntergefahren, nicht gespeicherte Daten gehen verloren.',
+        on: [
+            { label: 'PC Raf', action: 'ON' },
+            { label: 'PC Monitor', action: 'ON' },
+            { label: 'Büro Licht Raf', action: 'OFF' },
+            { label: 'Licht Gaming Raf', action: 'ON' },
+            { wait: 10 },
+            { label: 'Bildschirm Fire TV', action: 'ON' }
+        ],
+        off: [
+            { label: 'PC Raf', action: 'OFF' },
+            { label: 'PC Monitor', action: 'OFF' },
+            { label: 'Licht Gaming Raf', action: 'OFF' },
+            { label: 'Bildschirm Fire TV', action: 'OFF' }
+        ]
+    }
+};
+let scenarioRunning = false;
+
+async function runScenario(name) {
+    if (scenarioRunning) return;
+
+    const scenario = SCENARIOS[name];
+    const findBtn = label => [...document.querySelectorAll('.toggle-btn[data-state]')]
+        .find(b => b.getAttribute('data-label') === label);
+    const isActive = findBtn(scenario.marker)?.getAttribute('data-state') === 'ON';
+    if (isActive && !confirm(scenario.confirmOff)) return;
+    scenarioRunning = true;
+
+    // Le rafraîchissement auto remplace la carte : on la recherche à chaque message
+    const show = text => {
+        const desc = document.querySelector(`#scenario-${name} .macro-desc`);
+        if (desc) desc.textContent = text;
+    };
+    const errors = [];
+
+    for (const step of isActive ? scenario.off : scenario.on) {
+        if (step.wait) {
+            for (let s = step.wait; s > 0; s--) {
+                show(`⏳ Noch ${s} s …`);
+                await new Promise(resolve => setTimeout(resolve, 1000));
+            }
+            continue;
+        }
+
+        show(`${step.label} → ${step.action}`);
+        try {
+            const btn = findBtn(step.label);
+            if (!btn) throw new Error('nicht gefunden');
+
+            const body = new FormData();
+            body.append('action', step.action);
+            body.append('ip', btn.getAttribute('data-ip'));
+            body.append('relay', btn.getAttribute('data-relay'));
+            body.append('type', btn.getAttribute('data-type'));
+
+            const response = await fetch('steckdose.php', { method: 'POST', body });
+            const data = await response.json();
+            if (!data.success) throw new Error(data.message || 'Kommunikationsfehler');
+
+            const current = findBtn(step.label);
+            if (current) updateDeviceUI(current, current.closest('.dev-row'), step.action);
+        } catch (err) {
+            // Un appareil en panne ne bloque pas la suite du scénario
+            errors.push(`${step.label}: ${err.message}`);
+        }
+    }
+
+    scenarioRunning = false;
+    show(errors.length ? '⚠️ Mit Fehlern beendet' : '✅ Fertig');
+    if (errors.length) alert('❌ Fehlgeschlagen:\n' + errors.join('\n'));
+}
+
 function updateDeviceUI(btn, devRow, state) {
     var statusText = devRow ? devRow.querySelector('.status-text') : null;
 

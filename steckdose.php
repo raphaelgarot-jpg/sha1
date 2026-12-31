@@ -11,6 +11,7 @@ $defaults = $rooms['Defaults'] ?? [];
 $live_data = get_sha_live_cache();
 $tas_cache = $live_data['devices'] ?? [];
 $rendered_cards_html = "";
+$device_states = []; // Nom de l'appareil => ON/OFF, pour le statut des scénarios
 
 if (is_array($rooms)) {
     foreach ($rooms as $name => $data) {
@@ -65,6 +66,7 @@ if (is_array($rooms)) {
                 }
 
                 if (!$is_offline && $current_state === "ON") $room_active_count++;
+                $device_states[$label] = $current_state;
                 $icon = $parts[4] ?? ($defaults[$type === 'light_p' ? 'light' : $type] ?? '💡');
 
                 // 🟩 [A.S.H.E.S. MOD] COUPLAGE PERSISTANT DU DIMMER
@@ -120,12 +122,26 @@ if (is_array($rooms)) {
         $rendered_cards_html .= '  </div></div>';
     }
 }
+
+// Statut du mode Gaming. La Fire TV n'est pas prise en compte : son état n'est pas lisible sans adb.
+$is_on = fn($label) => ($device_states[$label] ?? 'OFF') === 'ON';
+$gaming_devices = ['PC Raf', 'PC Monitor', 'Licht Gaming Raf'];
+$gaming_on = count(array_filter($gaming_devices, $is_on));
+if ($gaming_on === 0) {
+    $gaming_status = ['⚫ AUS', '#8e7d7b'];
+} elseif ($gaming_on === count($gaming_devices) && !$is_on('Büro Licht Raf')) {
+    $gaming_status = ['🟢 AKTIV', 'var(--green)'];
+} else {
+    $gaming_status = ['🟡 TEILWEISE', 'var(--yellow)'];
+}
+// Même repère que SCENARIOS.gaming.marker dans functions.js : décide de l'effet du clic
+$gaming_hint = $is_on('Licht Gaming Raf') ? 'Tippen zum Beenden' : 'Tippen zum Starten';
 ?>
 <div class="container">
     <div class="macro-grid">
-        <div class="macro-card">
-            <div class="macro-title">🎮 GAMING</div>
-            <div class="macro-desc">Gruppe aktivieren / deaktivieren</div>
+        <div class="macro-card" id="scenario-gaming" onclick="runScenario('gaming')" style="border-top-color: <?= $gaming_status[1] ?>;">
+            <div class="macro-title">🎮 GAMING <span style="color: <?= $gaming_status[1] ?>;"><?= $gaming_status[0] ?></span></div>
+            <div class="macro-desc"><?= $gaming_hint ?></div>
         </div>
         <div class="macro-card">
             <div class="macro-title">⚙️ OPTION 2</div>
