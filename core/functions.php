@@ -829,7 +829,7 @@ function fetch_zabbix($token, $server_ip = '') {
     ];
     $res = post_json_parallel([
         'hosts'    => $api('host.get', ['output' => ['hostid', 'name'], 'selectInterfaces' => ['ip', 'available'], 'filter' => ['status' => 0]]),
-        'items'    => $api('item.get', ['output' => ['hostid', 'key_', 'lastvalue', 'lastclock'], 'search' => ['key_' => 'icmpping'], 'startSearch' => true, 'monitored' => true]),
+        'items'    => $api('item.get', ['output' => ['hostid', 'key_', 'lastvalue', 'lastclock'], 'search' => ['key_' => ['icmpping', 'ncalexa.sh']], 'searchByAny' => true, 'startSearch' => true, 'monitored' => true]),
         'triggers' => $api('trigger.get', ['output' => ['description'], 'expandDescription' => true, 'filter' => ['value' => 1], 'monitored' => true, 'skipDependent' => true, 'selectHosts' => ['hostid'], 'selectItems' => ['lastclock']])
     ]);
 
@@ -842,7 +842,8 @@ function fetch_zabbix($token, $server_ip = '') {
         // Une mesure de plus de 15 minutes ne dit plus rien de l'état actuel
         if (time() - (int)$item['lastclock'] > 900) continue;
         $metric = strtok($item['key_'], '[');
-        if ($metric === 'icmpping') $ping[$item['hostid']]['up'] = (float)$item['lastvalue'] > 0;
+        // Les Echo ne répondent pas au ping : ncalexa.sh teste leur port à la place
+        if (in_array($metric, ['icmpping', 'ncalexa.sh'], true)) $ping[$item['hostid']]['up'] = (float)$item['lastvalue'] > 0;
         if ($metric === 'icmppingsec') $ping[$item['hostid']]['ms'] = round((float)$item['lastvalue'] * 1000, 1);
     }
     $alerts = [];
