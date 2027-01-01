@@ -14,9 +14,9 @@ function startAutoRefresh() {
     if (!document.querySelector('.container')) return;
 
     setInterval(() => {
-        if (window.isTaskModalOpen) {
-            return;
-        }
+        // .loading : ordre de volets en cours d'envoi, le refresh effacerait son affichage
+        const isBusy = () => window.isTaskModalOpen || document.querySelector('.container .loading');
+        if (isBusy()) return;
 
         const currentUrl = window.location.href;
 
@@ -26,7 +26,7 @@ function startAutoRefresh() {
                 return response.text();
             })
             .then(html => {
-                if (window.isTaskModalOpen) return;
+                if (isBusy()) return;
 
                 const parser = new DOMParser();
                 const doc = parser.parseFromString(html, "text/html");
@@ -285,18 +285,25 @@ function sendOBKDimmer(ip, action, value) {
 // ==========================================
 // VOLETS ROULANTS (ROLLÄDEN)
 // ==========================================
+// La ligne (ou le bouton central) rougeoie pendant l'envoi : plusieurs secondes pour une commande globale.
+// Les volets ne renvoient pas d'état, un succès dit seulement que la passerelle 433 MHz répond.
 function sendRoll(master, slave, state, btn) {
-    if (btn) btn.classList.add('loading');
+    const target = btn.closest('.device') || btn;
+    const setSending = sending => {
+        btn.disabled = sending;
+        btn.classList.toggle('loading', sending);
+        target.classList.toggle('wait', sending);
+    };
+
+    setSending(true);
     fetch(`scripts/sendst.php?master=${master}&slave=${slave}&state=${state}&return=rolladen&ajax=1`)
     .then(response => response.json())
     .then(data => {
         if (data.status !== 'success') throw new Error(data.message || "Erreur de communication.");
-        setTimeout(() => {
-            if (btn) btn.classList.remove('loading');
-        }, 500);
+        setTimeout(() => setSending(false), 500);
     })
     .catch(err => {
-        if (btn) btn.classList.remove('loading');
+        setSending(false);
         alert("❌ Volets : " + err.message);
     });
 }

@@ -17,21 +17,22 @@ foreach ($rooms as $name => $data) {
 }
 ?>
 
-<div class="container">
-
+<div class="ember">
     <?php if (!empty($shutter_rooms)): ?>
-    <div class="room-card roll-central">
-        <div class="room-title">
-            <span>🪟</span> COMMANDE CENTRALE
-        </div>
-        <div class="roll-central-buttons">
-            <button onclick="sendRoll('all', '1', 'off', this)" class="toggle-btn btn-on">▲ OUVRIR</button>
-            <button onclick="sendRoll('all', '1', 'on', this)" class="toggle-btn btn-off">▼ FERMER</button>
-        </div>
+    <div class="action-grid action-grid-2">
+        <?php // La chambre (canal D 1) est exclue de l'ouverture globale dans scripts/sendst.php ?>
+        <button type="button" class="action-card" onclick="sendRoll('all', '1', 'off', this)">
+            <b>▲ Tout ouvrir</b>
+            <small>Sauf la chambre</small>
+        </button>
+        <button type="button" class="action-card" onclick="sendRoll('all', '1', 'on', this)">
+            <b>▼ Tout fermer</b>
+            <small>Tous les volets</small>
+        </button>
     </div>
     <?php endif; ?>
 
-    <div class="room-grid">
+    <div class="card-grid">
         <?php foreach ($shutter_rooms as $name => $data):
             $shutters = isset($data['shutter']) ? (is_array($data['shutter']) ? $data['shutter'] : [$data['shutter']]) : [];
             if (!empty($data['devices'])) {
@@ -43,28 +44,22 @@ foreach ($rooms as $name => $data) {
                 }
             }
             ?>
-            <div class="room-card">
-                <div class="room-head">
-                    <div class="room-title">
-                        <span><?= $data['icon'] ?? '🪟' ?></span> <?= strtoupper($name) ?>
-                    </div>
-                </div>
-                <div class="room-body roll-body">
+            <section class="card">
+                <div class="card-head"><span class="icon-tile" aria-hidden="true"><span><?= $data['icon'] ?? '🪟' ?></span></span><h2><?= $name ?></h2></div>
+                <ul class="device-list">
                     <?php foreach ($shutters as $shutter):
                         $parts = explode('|', $shutter);
                         if(count($parts) < 2) continue;
-                        $ip = $parts[0]; $relay = $parts[1]; $label = $parts[2] ?? 'Volet';
+                        $ip = $parts[0]; $relay = $parts[1]; $label = htmlspecialchars($parts[2] ?? 'Volet', ENT_QUOTES);
                     ?>
-                        <div class="roll-row">
-                            <div class="roll-name"><?= $label ?></div>
-                            <div class="roll-buttons">
-                                <button onclick="sendRoll('<?= $ip ?>', '<?= $relay ?>', 'off', this)" class="toggle-btn btn-on">▲ OUVRIR</button>
-                                <button onclick="sendRoll('<?= $ip ?>', '<?= $relay ?>', 'on', this)" class="toggle-btn btn-off">▼ FERMER</button>
-                            </div>
-                        </div>
+                        <li class="device">
+                            <span class="device-name"><?= $label ?></span>
+                            <button type="button" class="device-btn" onclick="sendRoll('<?= $ip ?>', '<?= $relay ?>', 'off', this)" aria-label="Ouvrir : <?= $label ?>">▲ Ouvrir</button>
+                            <button type="button" class="device-btn" onclick="sendRoll('<?= $ip ?>', '<?= $relay ?>', 'on', this)" aria-label="Fermer : <?= $label ?>">▼ Fermer</button>
+                        </li>
                     <?php endforeach; ?>
-                </div>
-            </div>
+                </ul>
+            </section>
         <?php endforeach; ?>
     </div>
 </div>

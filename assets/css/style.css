@@ -88,7 +88,7 @@ body {
 
 /* --- ÉLÉMENTS COMMUNS DU NOUVEAU DESIGN --- */
 .sha-header, .sidebar, .sha-footer, .ember { font: 15px/1.35 var(--font-main); color: var(--text); }
-.burger, .menu-close, .menu-item, .action-card, .switch { font: inherit; color: inherit; cursor: pointer; }
+.burger, .menu-close, .menu-item, .action-card, .device-btn, .switch { font: inherit; color: inherit; cursor: pointer; }
 
 .phoenix { flex: none; width: 40px; height: 34px; filter: drop-shadow(0 0 7px rgba(255, 100, 20, .75)); }
 .phoenix::before {
@@ -382,6 +382,7 @@ body {
 .ember { max-width: 1140px; margin: 12px auto; } /* dans le .container ouvert par header.php */
 .card-grid, .action-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .action-grid { margin-bottom: 18px; }
+.action-grid-2 { grid-template-columns: 1fr 1fr; }
 
 .card, .action-card {
     position: relative; overflow: hidden;
@@ -408,6 +409,7 @@ body {
 .action-card[aria-pressed=false] { --glow: 140, 128, 118; border-top-color: #7d726a; }
 .action-card[aria-pressed=false] .action-mode { color: var(--muted); filter: grayscale(1); }
 .action-card[aria-pressed=mixed] { border-top-color: var(--gold); }
+.action-card.wait { --glow: 255, 98, 20; box-shadow: 0 0 20px rgba(255, 98, 20, .45); cursor: progress; }
 .action-card[aria-pressed=true] { box-shadow: 0 0 20px rgba(255, 140, 30, .32); }
 
 /* Lignes d'appareils */
@@ -420,6 +422,11 @@ body {
 .device.on { border-left-color: #3d6548; background: linear-gradient(90deg, rgba(85, 165, 105, .05), transparent 60%); }
 .device.on .device-icon { filter: var(--tint) drop-shadow(0 0 5px rgba(255, 170, 40, .7)); }
 .device.wait { border-left-color: var(--ember); background: linear-gradient(90deg, rgba(255, 98, 20, .24), transparent 75%); }
+
+/* Bouton d'action d'une ligne, pour les appareils sans état connu (volets) */
+.device-btn { flex: none; min-height: 32px; padding: 0 12px; border: 1px solid rgba(255, 140, 30, .42); border-radius: 20px; background: rgba(255, 140, 30, .13); color: var(--gold); font-size: 13px; font-weight: 600; white-space: nowrap; touch-action: manipulation; transition: background .25s, box-shadow .25s; }
+.device-btn:hover { background: rgba(255, 140, 30, .25); }
+.device-btn.loading { background: #5a3208; box-shadow: 0 0 10px rgba(255, 130, 20, .5); cursor: progress; }
 
 /* Variateur : visible seulement quand l'appareil est allumé */
 .dimmer { display: none; flex: none; align-items: center; gap: 6px; }
@@ -1120,27 +1127,6 @@ body {
 .room-body.index-body { padding: 20px; min-height: 100px; display: flex; align-items: center; justify-content: center; }
 .index-count { text-align: center; color: var(--text-ash); }
 .index-count div { font-size: 0.6rem; font-weight: 900; text-transform: uppercase; letter-spacing: 1px; opacity: 0.7; }
-
-/* --- ROLLLÄDEN --- */
-.room-card.roll-central {
-    margin-bottom: 25px;
-    border: 1px solid rgba(255, 145, 0, 0.25);
-    border-top: 3px solid var(--orange);
-    padding: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 15px;
-    box-shadow: 0 8px 25px rgba(255, 145, 0, 0.05);
-}
-.roll-central .room-title { justify-content: center; color: var(--orange); text-shadow: 0 0 10px rgba(255, 145, 0, 0.15); }
-.roll-central-buttons { display: flex; gap: 15px; justify-content: center; }
-.roll-central-buttons .toggle-btn { min-width: 120px; padding: 10px; font-weight: bold; text-align: center; }
-.room-body.roll-body { padding: 10px 0; }
-.roll-row { padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; }
-.roll-row:not(:last-child) { border-bottom: 1px solid var(--border); }
-.roll-name { font-weight: 900; font-size: 0.85rem; padding-right: 15px; color: #fcfafa; }
-.roll-buttons { display: flex; gap: 10px; }
-.roll-buttons .toggle-btn { min-width: 80px; padding: 6px 12px; font-size: 0.8rem; font-weight: bold; text-align: center; }
 
 /* --- HAUSHALT : MESSAGES & DÉTAILS --- */
 .room-card.task-file-error { border: 2px solid var(--red); padding: 15px; margin-bottom: 20px; text-align: center; color: var(--red); }
