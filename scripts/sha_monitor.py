@@ -26,7 +26,7 @@ CRITICAL_GROUP = "Critique"
 CRITICAL_STATE_FILE = "/var/www/html/sha/data/sha_critical_state.json"
 CRITICAL_INTERVAL = 60
 # Durée hors ligne avant de prévenir, pour ignorer les courtes coupures du Wi-Fi
-CRITICAL_DELAY = 180
+CRITICAL_DELAY = 300
 # Une mesure plus vieille ne dit plus rien de l'état actuel (même limite que router.php)
 CRITICAL_MAX_AGE = 900
 
