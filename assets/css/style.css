@@ -1012,7 +1012,7 @@ body {
 /* Étiquettes : neutres, et orange vif si la valeur demande attention */
 .chip-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .chip { padding: 3px 10px; border: 1px solid var(--line); border-radius: 20px; background: rgba(0, 0, 0, .22); color: #cfc4b9; font-size: 13px; white-space: nowrap; }
-.chip i, .entry i, .probe-row i, .forecast-icon { font-style: normal; filter: var(--tint); }
+.chip i, .card-head i, .entry i, .probe-row i, .forecast-icon { font-style: normal; filter: var(--tint); }
 .chip-warn, .badge-ember.badge-warn { color: #ffb087; font-weight: 650; background: rgba(255, 80, 20, .2); border-color: rgba(255, 98, 20, .7); }
 
 .forecast-grid { flex: none; display: grid; grid-template-columns: repeat(4, 72px); gap: 8px; }
@@ -1102,6 +1102,8 @@ body {
 .gauge-bar div { height: 100%; border-radius: 6px; background: linear-gradient(90deg, #b8430c, var(--ember)); transition: width .5s; }
 .gauge-solar .gauge-bar div { background: linear-gradient(90deg, #d98a12, #ffd06a); }
 .gauge-solar b { color: var(--gold); }
+.gauge-warn .gauge-bar div { background: linear-gradient(90deg, #b3261a, #ff5a3c); }
+.gauge-warn b { color: #ff9a63; }
 
 /* Compteurs ; vert uniquement quand la maison injecte sur le réseau */
 .counter { display: flex; flex-direction: column; gap: 4px; padding: 12px 8px; text-align: center; }
@@ -1149,12 +1151,17 @@ body {
 .dot-offline { background: #c0574b; box-shadow: 0 0 7px rgba(200, 80, 65, .6); }
 .icon-tile .dot { width: 14px; height: 14px; filter: none; }
 
+/* Une carte par routeur */
+.router-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: inherit; }
+.router-card h2 { font-size: 15px; text-transform: none; overflow-wrap: anywhere; }
+.router-body { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 16px; }
+.router-body .chip-list { justify-content: flex-start; margin: 2px 0; }
+
 /* margin-bottom : la bordure de la dernière rangée passe sous le bord de la carte */
 .entry-list { list-style: none; margin: 0 0 -1px; padding: 0 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); column-gap: 32px; }
 .entry { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 54px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .entry-main { min-width: 0; }
 .entry-name { font-weight: 600; overflow-wrap: anywhere; }
-.entry-name .dot { margin-right: 4px; }
 .entry-label { color: var(--gold); font-size: 13px; }
 .entry-sub { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .entry-alert { color: #ff9a63; font-size: 12px; font-weight: 600; }

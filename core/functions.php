@@ -712,6 +712,14 @@ function format_age($timestamp) {
     return $age < 86400 ? floor($age / 3600) . ' h' : floor($age / 86400) . ' j';
 }
 
+/** Durée lisible à partir de secondes : « 12 j 4 h », « 3 h 05 », « 8 min » */
+function format_duration($seconds) {
+    $minutes = intdiv((int)$seconds, 60);
+    if ($minutes < 60) return $minutes . ' min';
+    if ($minutes < 1440) return sprintf('%d h %02d', intdiv($minutes, 60), $minutes % 60);
+    return intdiv($minutes, 1440) . ' j ' . intdiv($minutes % 1440, 60) . ' h';
+}
+
 /** Libellé et icône d'un code météo WMO (Open-Meteo) */
 function get_wmo_weather_info($code) {
     if ($code === null) return ['label' => 'Indisponible', 'icon' => '☁️'];
@@ -791,9 +799,12 @@ function fetch_openwrt(array $router_ips, $user, $password) {
     $routers = [];
     foreach (post_json_parallel($logins) as $ip => $res) {
         $sid = $res['result'][1]['ubus_rpc_session'] ?? null;
-        $routers[$ip] = ['reachable' => $res !== null, 'login' => $sid !== null, 'hints' => null, 'leases' => [], 'wifi' => []];
+        $routers[$ip] = ['reachable' => $res !== null, 'login' => $sid !== null, 'hints' => null, 'leases' => [], 'wifi' => [], 'system' => []];
         if ($sid === null) continue;
         $calls["$ip|hints"]  = $ubus($ip, $sid, 'luci-rpc', 'getHostHints', []);
+        $calls["$ip|board"]  = $ubus($ip, $sid, 'system', 'board', []);
+        // Uptime, charge et mémoire : refusé tant que le compte n'a pas le droit system.info sur le routeur
+        $calls["$ip|info"]   = $ubus($ip, $sid, 'system', 'info', []);
         $calls["$ip|leases"] = $ubus($ip, $sid, 'luci-rpc', 'getDHCPLeases', []);
         // Plage DHCP : seulement sur le routeur principal, le seul serveur DHCP
         if ($ip === $router_ips[0]) $calls["$ip|dhcp"] = $ubus($ip, $sid, 'uci', 'get', ['config' => 'dhcp', 'section' => 'lan']);
@@ -808,6 +819,20 @@ function fetch_openwrt(array $router_ips, $user, $password) {
         if (!is_array($data)) continue;
         if ($what === 'hints') {
             $routers[$ip]['hints'] = $data;
+        } elseif ($what === 'board') {
+            $routers[$ip]['system'] += [
+                'model'   => $data['model'] ?? '',
+                'version' => $data['release']['version'] ?? '',
+                // OpenWrt ne donne pas le nombre de processeurs, auquel la charge se compare : il dépend de la puce
+                'cpus'    => ['MT7621' => 4, 'QCA9533' => 1][preg_match('/MT7621|QCA9533/', $data['system'] ?? '', $chip) ? $chip[0] : ''] ?? null
+            ];
+        } elseif ($what === 'info') {
+            $memory = $data['memory'] ?? [];
+            $routers[$ip]['system'] += [
+                'uptime' => $data['uptime'] ?? null,
+                'load'   => isset($data['load']) ? array_map(fn($l) => round($l / 65536, 2), $data['load']) : null,
+                'memory' => !empty($memory['total']) ? round(100 * (1 - ($memory['available'] ?? $memory['free'] ?? 0) / $memory['total'])) : null
+            ];
         } elseif ($what === 'leases') {
             $routers[$ip]['leases'] = $data['dhcp_leases'] ?? [];
         } elseif ($what === 'dhcp') {

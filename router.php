@@ -61,32 +61,45 @@ $group_info = [
         <div class="card notice">⚠️ <?= htmlspecialchars($network['zabbix']['error']) ?></div>
     <?php endif; ?>
 
-    <section class="card">
-        <div class="card-head"><span class="icon-tile" aria-hidden="true"><span>📡</span></span><h2>Routeurs</h2></div>
-        <ul class="entry-list">
-            <?php foreach ($network['routers'] as $ip => $router): ?>
-            <li class="entry">
-                <div class="entry-main">
-                    <div class="entry-name"><span class="dot dot-<?= $router['reachable'] ? 'online' : 'offline' ?>" role="img" aria-label="<?= $router['reachable'] ? 'En ligne' : 'Hors ligne' ?>"></span> <?= htmlspecialchars(($names_by_ip[$ip] ?? '') ?: 'Routeur') ?><?= !empty($router_devices[$ip]['zabbix']['critical']) ? $critical_icon : '' ?></div>
-                    <div class="entry-sub"><?= htmlspecialchars(implode(' · ', array_filter([$ip, $router_devices[$ip]['mac'] ?? '']))) ?></div>
-                    <?php foreach ($router['reachable'] ? ($router_devices[$ip]['zabbix']['alerts'] ?? []) : [] as $alert): ?>
-                        <div class="entry-alert">⚠️ <?= htmlspecialchars($alert) ?></div>
-                    <?php endforeach; ?>
-                </div>
-                <div class="entry-side">
+    <div class="router-grid">
+        <?php foreach ($network['routers'] as $ip => $router):
+            $zabbix = $router_devices[$ip]['zabbix'] ?? [];
+            $sys = $router['system'] ?? [];
+            $uptime = $sys['uptime'] ?? null;
+            // 100 % : tous les processeurs sont occupés
+            $load = isset($sys['load'], $sys['cpus']) ? round(100 * $sys['load'][0] / $sys['cpus']) : null;
+            $gauges = ['Charge' => [$load, 100], 'Mémoire' => [$sys['memory'] ?? null, 85]]; // valeur et seuil d'alerte, en %
+        ?>
+        <section class="card router-card<?= $router['reachable'] ? '' : ' card-bad' ?>">
+            <div class="card-head"><span class="icon-tile" aria-hidden="true"><span>📡</span></span><h2><?= htmlspecialchars(($names_by_ip[$ip] ?? '') ?: 'Routeur') ?><?= !empty($zabbix['critical']) ? $critical_icon : '' ?></h2><span class="dot dot-<?= $router['reachable'] ? 'online' : 'offline' ?>" role="img" aria-label="<?= $router['reachable'] ? 'En ligne' : 'Hors ligne' ?>"></span></div>
+            <div class="router-body">
+                <div class="entry-sub"><?= htmlspecialchars(implode(' · ', array_filter([$ip, $router_devices[$ip]['mac'] ?? '']))) ?></div>
+                <?php if (!empty($sys['model'])): ?><div class="entry-sub"><?= htmlspecialchars($sys['model'] . ' · OpenWrt ' . $sys['version']) ?></div><?php endif; ?>
+                <div class="chip-list">
                     <?php if (!$router['reachable']): ?>
                         <span class="chip chip-warn">Ne répond pas</span>
                     <?php elseif (!$router['login']): ?>
                         <span class="chip chip-warn">Accès refusé</span>
                     <?php else: ?>
+                        <?php // Moins d'un jour : redémarrage récent, peut-être imprévu ?>
+                        <span class="chip<?= $uptime !== null && $uptime < 86400 ? ' chip-warn' : '' ?>" title="<?= $uptime === null ? 'Droit system.info à ajouter au compte sur ce routeur' : 'Depuis le dernier redémarrage' ?>"><i>🔄</i> Allumé depuis <?= $uptime === null ? '--' : format_duration($uptime) ?></span>
                         <span class="chip"><i>📶</i> <?= count($router['wifi']) ?> en Wi-Fi</span>
                     <?php endif; ?>
-                    <?php if (($router_devices[$ip]['zabbix']['ms'] ?? null) !== null): ?><span class="entry-sub" title="Temps de réponse"><i>⏱️</i> <?= $router_devices[$ip]['zabbix']['ms'] ?> ms</span><?php endif; ?>
+                    <?php if (($zabbix['ms'] ?? null) !== null): ?><span class="chip" title="Temps de réponse"><i>⏱️</i> <?= $zabbix['ms'] ?> ms</span><?php endif; ?>
                 </div>
-            </li>
-            <?php endforeach; ?>
-        </ul>
-    </section>
+                <?php if ($router['login']): foreach ($gauges as $gauge_name => [$value, $limit]): ?>
+                <div class="gauge<?= $value !== null && $value >= $limit ? ' gauge-warn' : '' ?>"<?= $gauge_name === 'Charge' && !empty($sys['load']) ? ' title="Load 1, 5 et 15 min : ' . implode(' · ', $sys['load']) . '"' : '' ?>>
+                    <div class="gauge-head"><span><?= $gauge_name ?></span><b><?= $value ?? '--' ?> %</b></div>
+                    <div class="gauge-bar"><div style="width: <?= min(100, $value ?? 0) ?>%;"></div></div>
+                </div>
+                <?php endforeach; endif; ?>
+                <?php foreach ($router['reachable'] ? ($zabbix['alerts'] ?? []) : [] as $alert): ?>
+                    <div class="entry-alert">⚠️ <?= htmlspecialchars($alert) ?></div>
+                <?php endforeach; ?>
+            </div>
+        </section>
+        <?php endforeach; ?>
+    </div>
 
     <?php foreach ($groups as $status => $list): if (!$list) continue; ?>
     <section class="card<?= $group_info[$status]['card'] ?>">
