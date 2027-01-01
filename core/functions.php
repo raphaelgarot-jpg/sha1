@@ -980,10 +980,14 @@ function build_network_devices(array $raw, array $rooms, array $live_devices) {
     $labels = get_config_labels_by_ip($rooms);
     // Prises, lumières et climatisations donnent signe de vie en continu : leur silence veut dire hors ligne
     $talkative_ips = [];
+    // PC et Fire TV : le cache date leur entrée à chaque test, même éteints ; seul un état ON prouve leur présence
+    $tested_ips = [];
     foreach ($rooms as $data) {
-        foreach ((array)($data['devices'] ?? []) as $dev) {
+        foreach (array_merge((array)($data['devices'] ?? []), (array)($data['pcs'] ?? [])) as $dev) {
             $parts = array_map('trim', explode('|', (string)$dev));
-            if (in_array($parts[0], ['socket', 'light', 'light_p', 'klima'], true)) $talkative_ips[$parts[1] ?? ''] = true;
+            // Un PC est testé par ping : pas de réponse veut dire hors ligne. L'état d'une Fire TV n'est pas fiable sans adb.
+            if (in_array($parts[0], ['socket', 'light', 'light_p', 'klima', 'pc'], true)) $talkative_ips[$parts[1] ?? ''] = true;
+            if (in_array($parts[0], ['pc', 'android'], true)) $tested_ips[$parts[1] ?? ''] = true;
         }
     }
     $list = [];
@@ -1002,7 +1006,8 @@ function build_network_devices(array $raw, array $rooms, array $live_devices) {
             $d['zabbix'] = $d['zabbix'] ?? ($raw['zabbix']['hosts'][$ip] ?? null);
             $d['label'] = $d['label'] ?: ($labels[$ip] ?? '');
             $router_ok = $router_ok || !empty($raw['routers'][$ip]['reachable']);
-            $mqtt_ok = $mqtt_ok || abs(time() - ($live_devices[$ip]['last_seen'] ?? 0)) < 600;
+            $recent = abs(time() - ($live_devices[$ip]['last_seen'] ?? 0)) < 600;
+            $mqtt_ok = $mqtt_ok || ($recent && (!isset($tested_ips[$ip]) || ($live_devices[$ip]['state'] ?? '') === 'ON'));
         }
         $zabbix_online = $d['zabbix']['online'] ?? null;
 
@@ -1066,7 +1071,10 @@ function forget_absent_devices(array $devices, $max_days = 7, $seen_file = null)
             // Précision de 10 minutes, pour ne pas réécrire le fichier à chaque rafraîchissement
             if (!isset($seen[$mac]) || ($present && $now - $seen[$mac] > 600)) $seen[$mac] = $now;
             $known = $d['zabbix'] || $d['label'] !== '';
-            if (!$present && !$known && $now - $seen[$mac] > $max_days * 86400) continue;
+            // Bail expiré, aucun signe de vie, et pas de nom ou pas d'IPv4 : simple trace dans la mémoire du routeur.
+            // Un appareil nommé garde son délai : certains, en IP fixe, sont présents sans bail.
+            $is_trace = $d['name'] === '' || !$d['ips'];
+            if (!$present && !$known && ($is_trace || $now - $seen[$mac] > $max_days * 86400)) continue;
         }
         $kept[] = $d;
     }
