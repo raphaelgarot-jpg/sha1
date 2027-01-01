@@ -288,7 +288,6 @@ body {
     border: 1px solid rgba(255, 69, 0, 0.3); 
 }
 
-.grid-2-columns { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 40px; }
 .flex-column { display: flex; flex-direction: column; gap: 10px; }
 
 /* --- FOOTER --- */
@@ -356,16 +355,6 @@ body {
         width: 100% !important;
     }
     
-    .room-body.grid-2-columns {
-        grid-template-columns: 1fr !important;
-        gap: 0 !important;
-    }
-
-    .grid-2-columns {
-        grid-template-columns: 1fr !important;
-        gap: 0 !important;
-    }
-
     /* 💡 CONSERVATION DU FLEX HORIZONTAL : Les lignes restent de vraies lignes ! */
     .dev-row {
         display: flex !important;
@@ -1079,8 +1068,6 @@ body {
 
 /* --- COULEURS DE TEXTE --- */
 .text-green { color: var(--green); }
-.text-solar { color: var(--solar); }
-.text-accent { color: var(--accent); }
 
 /* --- ACCUEIL --- */
 .index-intro { margin-bottom: 30px; }
@@ -1098,37 +1085,47 @@ body {
 .goal-done .task-suggestion-label { text-decoration: line-through; }
 .task-details { font-size: 0.75rem; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* --- STROM --- */
-.room-card.critical-box { border: 2px solid var(--red); padding: 20px; text-align: center; }
-.critical-box h3 { color: var(--red); margin-bottom: 10px; }
-.critical-box p { font-size: 0.85rem; color: #aaa; }
-.badge.machine-badge { font-size: 0.55rem; padding: 2px 5px; margin-left: 5px; }
-.badge.machine-badge-done { background: #27ae60; color: #fff; }
-.offline-note { color: var(--red); font-size: 0.55rem; }
-.room-card.strom-wide { grid-column: span 2; }
-.power-value { font-weight: 900; color: #eee; }
-.power-value.offline { color: var(--red); }
-.power-value small { color: #444; font-size: 0.6rem; }
-.room-card.strom-total {
-    margin-bottom: 25px;
-    border: 1px solid #ff980066;
-    border-top: 3px solid #ff9800;
-    padding: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 15px;
+/* =====================================================================
+   ⚡ ÉLECTRICITÉ (strom.php)
+   ===================================================================== */
+.power-total { margin-bottom: 18px; }
+.power-body { display: flex; align-items: center; gap: 18px 36px; padding: 18px 20px; }
+.power-body .reading { min-width: 170px; }
+.gauges { flex: 1; display: grid; gap: 14px; }
+.gauge-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 5px; color: var(--muted); font-size: 13px; }
+.gauge-head b { color: var(--text); }
+.gauge-bar { height: 9px; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, .35); }
+.gauge-bar div { height: 100%; border-radius: 6px; background: linear-gradient(90deg, #b8430c, var(--ember)); transition: width .5s; }
+.gauge-solar .gauge-bar div { background: linear-gradient(90deg, #d98a12, #ffd06a); }
+.gauge-solar b { color: var(--gold); }
+
+/* Compteurs ; vert uniquement quand la maison injecte sur le réseau */
+.counter { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding: 12px 8px; text-align: center; }
+.counter span { color: var(--muted); font-size: 13px; }
+.counter b { font-size: 24px; line-height: 1.1; }
+.counter small, .device-power small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.counter-solar b { color: var(--gold); }
+.counter-good { --glow: 85, 165, 105; }
+.counter-good b { color: #8fd0a0; }
+
+.device-power { flex: none; min-width: 52px; text-align: right; font-weight: 650; color: var(--muted); }
+.device.powered .device-power { color: var(--gold); }
+.device.powered .device-icon { filter: var(--tint) drop-shadow(0 0 5px rgba(255, 170, 40, .7)); }
+.badge-ember.badge-good { color: #8fd0a0; background: rgba(85, 165, 105, .15); border-color: rgba(85, 165, 105, .5); }
+
+/* Page remplacée par un message d'erreur */
+.alert-card { --glow: 190, 75, 60; padding: 20px; border-color: rgba(190, 75, 60, .7); text-align: center; }
+.alert-card h3 { margin: 0 0 10px; color: #eda091; }
+.alert-card p { margin: 0; color: var(--muted); }
+
+@media (max-width: 600px) {
+    .power-total { margin-bottom: 12px; }
+    .power-body { flex-direction: column; align-items: stretch; padding: 16px; }
+    .counter b { font-size: 20px; }
+    .counter span { font-size: 12px; }
 }
-.strom-total .room-title { justify-content: center; color: #ff9800; }
-.strom-total-value { font-size: 2.8rem; font-weight: 900; line-height: 1; align-items: center; text-align: center; }
-.strom-total-value span { font-size: 1rem; color: #444; }
-.strom-gauge-first { margin-bottom: 15px; }
-.strom-gauge-head { display: flex; justify-content: space-between; margin-bottom: 5px; }
-.strom-gauge-label { font-size: 0.55rem; font-weight: 900; color: #555; text-transform: uppercase; }
-.strom-gauge-value { font-size: 0.8rem; font-weight: 900; }
-.strom-gauge-bar { height: 8px; background: #111; border-radius: 4px; overflow: hidden; border: 1px solid #222; }
-.strom-gauge-bar div { height: 100%; transition: width 0.5s; }
-.fill-green { background: var(--green); }
-.fill-solar { background: var(--solar); }
+
+/* --- COMPTEURS DE L'ANCIEN DESIGN (router.php, info.php) --- */
 .room-card.strom-counter { padding: 15px; text-align: center; border: 1px solid #ff980066; }
 .strom-counter-name { font-size: 0.55rem; font-weight: 900; color: #555; }
 .strom-counter-value { font-size: 1.4rem; font-weight: 900; }

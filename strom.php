@@ -11,7 +11,7 @@ $cache_file = '/var/www/html/sha/data/sha_live.json';
 $tas_cache = [];
 
 if (!file_exists($cache_file) || filesize($cache_file) === 0) {
-    die("<div class='container'><div class='room-card critical-box'>
+    die("<div class='ember'><div class='card alert-card'>
             <h3>⚠️ Erreur critique : cache A.S.H.E.S. hors ligne</h3>
             <p>Le fichier de cache est vide ou introuvable. Le conteneur <code>sha-worker</code> est probablement arrêté.</p>
          </div></div>");
@@ -21,7 +21,7 @@ $json_content = @file_get_contents($cache_file);
 $live_data = json_decode($json_content, true);
 
 if (!is_array($live_data) || !isset($live_data['devices']) || empty($live_data['devices'])) {
-    die("<div class='container'><div class='room-card critical-box'>
+    die("<div class='ember'><div class='card alert-card'>
             <h3>⚠️ Erreur : Données de cache MQTT invalides</h3>
             <p>Le fichier de cache existe mais ne contient encore aucune mesure d'appareil valide.</p>
          </div></div>");
@@ -43,12 +43,12 @@ foreach ($monitor_files as $ip => $file) {
         if (is_array($monitor_data)) {
             $state = $monitor_data['state'] ?? 'IDLE';
             if ($state === 'RUNNING') {
-                $machine_badges[$ip] = " <span class='badge badge-blue machine-badge'>🔄 EN COURS</span>";
+                $machine_badges[$ip] = "<span class='badge badge-ember'>🔄 En cours</span>";
             } elseif ($state === 'FINISHED') {
                 $time_left = $monitor_data['time_left_display'] ?? 0;
                 if ($time_left > 0) {
                     $countdown_str = sprintf("%02dm", ceil($time_left / 60));
-                    $machine_badges[$ip] = " <span class='badge machine-badge machine-badge-done'>✨ TERMINÉ ({$countdown_str})</span>";
+                    $machine_badges[$ip] = "<span class='badge badge-ember badge-good'>✨ Terminé ({$countdown_str})</span>";
                 }
             }
         }
@@ -178,16 +178,9 @@ foreach ($rooms as $name => $data) {
 
                 $icon = $parts[4] ?? ($defaults[$type] ?? '🔌');
 
-                $display_label = $label;
-                if (array_key_exists($ip, $machine_badges)) {
-                    $display_label .= $machine_badges[$ip];
-                }
-                if ($is_offline) {
-                    $display_label .= " <small class='offline-note'>⚠️ Hors ligne</small>";
-                }
-
                 $dev_list[] = [
-                    'label' => $display_label,
+                    'label' => $label,
+                    'machine_badge' => $machine_badges[$ip] ?? '',
                     'power' => $p,
                     'icon' => $icon,
                     'offline' => $is_offline
@@ -198,29 +191,27 @@ foreach ($rooms as $name => $data) {
 
     if (empty($dev_list)) continue;
 
-    $is_wide = !empty($data['wide_display']);
-    $card_class = $is_wide ? "room-card strom-wide" : "room-card";
-    $body_class = $is_wide ? "grid-2-columns" : "flex-column";
+    $card_class = !empty($data['wide_display']) ? "card card-wide" : "card";
+    $badge_class = round($room_total) > 0 ? "badge badge-ember" : "badge badge-ember badge-none";
 
-    $rendered_cards_html .= '<div class="' . $card_class . '">';
-    $rendered_cards_html .= '  <div class="room-head">';
-    $rendered_cards_html .= '      <div class="room-title"><span>' . ($data['icon'] ?? '🏠') . '</span> ' . strtoupper($name) . '</div>';
-    $rendered_cards_html .= '      <span class="badge badge-blue">⚡ ' . round($room_total) . ' W</span>';
-    $rendered_cards_html .= '  </div>';
-    $rendered_cards_html .= '  <div class="room-body ' . $body_class . '">';
+    $rendered_cards_html .= '<section class="' . $card_class . '">';
+    $rendered_cards_html .= '  <div class="card-head"><span class="icon-tile" aria-hidden="true"><span>' . ($data['icon'] ?? '🏠') . '</span></span><h2>' . $name . '</h2><span class="' . $badge_class . '">⚡ ' . round($room_total) . ' W</span></div>';
+    $rendered_cards_html .= '  <ul class="device-list">';
 
     foreach ($dev_list as $d) {
-        $power_class = ($d['offline']) ? 'power-value offline' : 'power-value';
-        $power_display = ($d['offline']) ? '---' : round($d['power']);
+        // .powered : l'appareil consomme, son icône et sa valeur s'allument
+        $row_class = $d['offline'] ? 'device offline' : (round($d['power']) > 0 ? 'device powered' : 'device');
 
-        $rendered_cards_html .= '      <div class="dev-row">';
-        $rendered_cards_html .= '          <span class="dev-name"><span>' . $d['icon'] . '</span> ' . $d['label'] . '</span>';
-        $rendered_cards_html .= '          <span class="' . $power_class . '">' . $power_display . ' <small>W</small></span>';
-        $rendered_cards_html .= '      </div>';
+        $rendered_cards_html .= '      <li class="' . $row_class . '">';
+        $rendered_cards_html .= '          <span class="device-icon" aria-hidden="true">' . $d['icon'] . '</span><span class="device-name">' . htmlspecialchars($d['label']) . '</span>' . $d['machine_badge'];
+        if ($d['offline']) {
+            $rendered_cards_html .= '      <span class="offline-tag">Hors ligne</span>';
+        }
+        $rendered_cards_html .= '          <span class="device-power">' . ($d['offline'] ? '—' : round($d['power'])) . ' <small>W</small></span>';
+        $rendered_cards_html .= '      </li>';
     }
 
-    $rendered_cards_html .= '  </div>';
-    $rendered_cards_html .= '</div>';
+    $rendered_cards_html .= '  </ul></section>';
 }
 
 // 6. Calculs Globaux
@@ -233,51 +224,41 @@ $haus_online = isset($tas_cache[$sys['ip_verteiler_haus']]);
 $autarkie = !$haus_online ? null : (($v_haus > 0) ? min(round(($solar_watt / $gesamt_conso) * 100), 100) : (($solar_watt > 0) ? 100 : 0));
 ?>
 
-<div class="container">
+<div class="ember">
 
-    <div class="room-card strom-total">
-        <div class="room-title"><span>⚡</span> CONSOMMATION TOTALE</div>
-        <div class="strom-total-value">
-            <?= round($gesamt_conso) ?> <span>Watts</span>
+    <section class="card power-total">
+        <div class="card-head"><span class="icon-tile" aria-hidden="true"><span>⚡</span></span><h2>Consommation totale</h2></div>
+        <div class="power-body">
+            <div class="reading"><?= round($gesamt_conso) ?><span>W</span></div>
+            <div class="gauges">
+                <div class="gauge">
+                    <div class="gauge-head"><span>Couverture (somme des pièces)</span><b><?= $abdeckung ?> %</b></div>
+                    <div class="gauge-bar"><div style="width: <?= $abdeckung ?>%;"></div></div>
+                </div>
+                <div class="gauge gauge-solar">
+                    <div class="gauge-head"><span>Autonomie (solaire)</span><b><?= $autarkie ?? '--' ?> %</b></div>
+                    <div class="gauge-bar"><div style="width: <?= $autarkie ?? 0 ?>%;"></div></div>
+                </div>
+            </div>
         </div>
+    </section>
 
-        <div class="strom-gauge-first">
-            <div class="strom-gauge-head">
-                <div class="strom-gauge-label">Couverture (somme des pièces)</div>
-                <div class="strom-gauge-value text-green"><?= $abdeckung ?>%</div>
-            </div>
-            <div class="strom-gauge-bar">
-                <div class="fill-green" style="width: <?= $abdeckung ?>%;"></div>
-            </div>
+    <div class="action-grid">
+        <div class="card counter<?= $einspeisung > 0 ? ' counter-good' : '' ?>">
+            <span>Tableau maison<?= $einspeisung > 0 ? ' · Injection' : '' ?></span>
+            <b><?= round($v_haus) ?> <small>W</small></b>
         </div>
-
-        <div>
-            <div class="strom-gauge-head">
-                <div class="strom-gauge-label">Autonomie (solaire)</div>
-                <div class="strom-gauge-value text-solar"><?= $autarkie ?? '--' ?>%</div>
-            </div>
-            <div class="strom-gauge-bar">
-                <div class="fill-solar" style="width: <?= $autarkie ?? 0 ?>%;"></div>
-            </div>
+        <div class="card counter counter-solar">
+            <span>Solaire</span>
+            <b><?= round($solar_watt) ?> <small>W</small></b>
+        </div>
+        <div class="card counter">
+            <span>Tableau cabanon</span>
+            <b><?= round($v_bbh) ?> <small>W</small></b>
         </div>
     </div>
 
-    <div class="sha-counters-grid">
-        <div class="room-card strom-counter">
-            <div class="strom-counter-name">TABLEAU MAISON<?= $einspeisung > 0 ? ' · INJECTION' : '' ?></div>
-            <div class="strom-counter-value <?= $einspeisung > 0 ? 'text-green' : 'text-accent' ?>"><?= round($v_haus) ?> W</div>
-        </div>
-        <div class="room-card strom-counter">
-            <div class="strom-counter-name">SOLAIRE</div>
-            <div class="strom-counter-value text-solar"><?= round($solar_watt) ?> W</div>
-        </div>
-        <div class="room-card strom-counter">
-            <div class="strom-counter-name">TABLEAU CABANON</div>
-            <div class="strom-counter-value text-green"><?= round($v_bbh) ?> W</div>
-        </div>
-    </div>
-
-    <div class="sha-main-grid">
+    <div class="card-grid">
         <?= $rendered_cards_html ?>
     </div>
 </div>
