@@ -6,11 +6,12 @@ $info = json_decode((string)@file_get_contents(__DIR__ . '/data/system_info.json
 $groups = is_array($info) ? $info['groups'] : [];
 $info_age = is_array($info) ? time() - $info['time'] : null;
 
+// dot, chip : couleurs de l'élément ; counter : couleur du compteur s'il n'est pas à zéro
 $levels = [
-    'ok'      => ['title' => 'À jour',        'class' => 'text-green', 'icon' => '🟢'],
-    'warn'    => ['title' => 'Pas à jour',    'class' => 'info-warn',  'icon' => '🟠'],
-    'danger'  => ['title' => 'Exploit connu', 'class' => 'net-red',    'icon' => '🔴'],
-    'unknown' => ['title' => 'Non vérifié',   'class' => 'net-grey',   'icon' => '⚪']
+    'ok'      => ['title' => 'À jour',        'dot' => 'dot-online',  'chip' => '',           'counter' => 'counter-good'],
+    'warn'    => ['title' => 'Pas à jour',    'dot' => 'dot-warn',    'chip' => ' chip-warn', 'counter' => 'counter-warn'],
+    'danger'  => ['title' => 'Exploit connu', 'dot' => 'dot-offline', 'chip' => ' chip-bad',  'counter' => 'counter-bad'],
+    'unknown' => ['title' => 'Non vérifié',   'dot' => '',            'chip' => '',           'counter' => '']
 ];
 $counts = array_count_values(array_column(array_merge([], ...array_column($groups, 'items')), 'level'));
 
@@ -21,56 +22,66 @@ $cve_links = function(array $cves) {
 };
 ?>
 
-<div class="container">
+<div class="ember">
 
     <?php if (!$groups): ?>
-        <div class="room-card net-notice">⚠️ Aucune donnée : scripts/system_info.py n'a pas encore été lancé.</div>
+        <div class="card notice">⚠️ Aucune donnée : scripts/system_info.py n'a pas encore été lancé.</div>
     <?php else: ?>
 
-    <div class="sha-counters-grid net-counters">
-        <?php foreach ($levels as $level => $l): ?>
-        <div class="room-card strom-counter">
-            <div class="strom-counter-name"><?= mb_strtoupper($l['title']) ?></div>
-            <div class="strom-counter-value <?= $l['class'] ?>"><?= $counts[$level] ?? 0 ?></div>
+    <div class="action-grid action-grid-4">
+        <?php foreach ($levels as $level => $l): $count = $counts[$level] ?? 0; ?>
+        <div class="card counter<?= $count ? ' ' . $l['counter'] : '' ?>">
+            <span><?= $l['title'] ?></span>
+            <b><?= $count ?></b>
         </div>
         <?php endforeach; ?>
     </div>
 
+    <div class="stack">
     <?php if ($info_age > 2 * 86400): ?>
-        <div class="room-card net-notice">⚠️ Dernière vérification il y a <?= floor($info_age / 86400) ?> jours : ces informations ne sont plus sûres.</div>
+        <div class="card notice">⚠️ Dernière vérification il y a <?= floor($info_age / 86400) ?> jours : ces informations ne sont plus sûres.</div>
     <?php endif; ?>
     <?php if ($info['errors']): ?>
-        <div class="room-card net-notice">⚠️ Certaines sources n'ont pas répondu : la vérification est incomplète.</div>
+        <div class="card notice">⚠️ Certaines sources n'ont pas répondu : la vérification est incomplète.</div>
     <?php endif; ?>
 
-    <?php foreach ($groups as $group): ?>
-    <div class="room-card net-card">
-        <div class="room-head">
-            <div class="room-title"><span><?= $group['icon'] ?></span> <?= htmlspecialchars(mb_strtoupper($group['title'])) ?></div>
-            <?php if ($group['ip']): ?><span class="badge badge-blue"><?= htmlspecialchars($group['ip']) ?></span><?php endif; ?>
-        </div>
-        <div class="room-body net-list">
-            <?php foreach ($group['items'] as $item): ?>
-            <div class="dev-row net-row">
-                <div class="net-main">
-                    <div class="net-name"><?= $levels[$item['level']]['icon'] ?> <?= htmlspecialchars($item['name']) ?></div>
+    <?php foreach ($groups as $group):
+        $group_counts = array_count_values(array_column($group['items'], 'level'));
+        $to_review = ($group_counts['warn'] ?? 0) + ($group_counts['danger'] ?? 0);
+        // « À jour » seulement si tout a pu être vérifié
+        $badge = match (true) {
+            $to_review > 0                     => ['badge-warn', $to_review . ' à revoir'],
+            empty($group_counts['ok'])         => ['badge-none', 'Non vérifié'],
+            !empty($group_counts['unknown'])   => ['badge-none', 'Incomplet'],
+            default                            => ['badge-good', 'À jour']
+        };
+    ?>
+    <section class="card<?= !empty($group_counts['danger']) ? ' card-bad' : '' ?>">
+        <div class="card-head"><span class="icon-tile" aria-hidden="true"><span><?= $group['icon'] ?></span></span><h2><?= htmlspecialchars($group['title']) ?><?php if ($group['ip']): ?> <small><?= htmlspecialchars($group['ip']) ?></small><?php endif; ?></h2><span class="badge badge-ember <?= $badge[0] ?>"><?= $badge[1] ?></span></div>
+        <ul class="entry-list">
+            <?php foreach ($group['items'] as $item): $l = $levels[$item['level']]; ?>
+            <li class="entry">
+                <span class="dot <?= $l['dot'] ?>" role="img" aria-label="<?= $l['title'] ?>" title="<?= $l['title'] ?>"></span>
+                <div class="entry-main">
+                    <div class="entry-name"><?= htmlspecialchars($item['name']) ?></div>
                     <?php $sub = array_filter([$item['model'] ?? '', ($item['ip'] ?? '') !== $item['name'] ? ($item['ip'] ?? '') : '']); ?>
-                    <?php if ($sub): ?><div class="net-sub"><?= htmlspecialchars(implode(' · ', $sub)) ?></div><?php endif; ?>
-                    <?php if ($item['attacked']): ?><div class="net-alert net-red">🚨 Déjà utilisé dans de vraies attaques : <?= $cve_links($item['attacked']) ?></div><?php endif; ?>
-                    <?php if ($item['exploit']): ?><div class="net-alert net-red">⚠️ Code d'attaque public : <?= $cve_links($item['exploit']) ?></div><?php endif; ?>
-                    <?php foreach ($item['notes'] as $note): ?><div class="net-sub <?= $item['level'] === 'unknown' ? '' : 'info-warn' ?>"><?= htmlspecialchars($note) ?></div><?php endforeach; ?>
+                    <?php if ($sub): ?><div class="entry-sub"><?= htmlspecialchars(implode(' · ', $sub)) ?></div><?php endif; ?>
+                    <?php if ($item['attacked']): ?><div class="entry-alert entry-danger">🚨 Déjà utilisé dans de vraies attaques : <?= $cve_links($item['attacked']) ?></div><?php endif; ?>
+                    <?php if ($item['exploit']): ?><div class="entry-alert entry-danger">⚠️ Code d'attaque public : <?= $cve_links($item['exploit']) ?></div><?php endif; ?>
+                    <?php foreach ($item['notes'] as $note): ?><div class="<?= $item['level'] === 'unknown' ? 'entry-sub' : 'entry-alert' ?>"><?= htmlspecialchars($note) ?></div><?php endforeach; ?>
                 </div>
-                <div class="net-info">
-                    <span class="badge-info <?= ['ok' => 'badge-blue', 'warn' => 'badge-orange', 'danger' => 'info-badge-red'][$item['level']] ?? '' ?>"><?= htmlspecialchars($item['version'] ?: '--') ?></span>
-                    <?php if ($item['latest']): ?><span class="net-sub">→ <?= htmlspecialchars($item['latest']) ?></span><?php endif; ?>
+                <div class="entry-side">
+                    <span class="chip<?= $l['chip'] ?>"><?= htmlspecialchars($item['version'] ?: '--') ?></span>
+                    <?php if ($item['latest']): ?><span class="entry-sub" title="Dernière version">→ <?= htmlspecialchars($item['latest']) ?></span><?php endif; ?>
                 </div>
-            </div>
+            </li>
             <?php endforeach; ?>
-        </div>
-    </div>
+        </ul>
+    </section>
     <?php endforeach; ?>
 
-    <div class="net-sub info-footer">Vérifié le <?= date('d/m/Y à H:i', $info['time']) ?> · Sources : endoflife.date, GitHub, Debian, NVD, CISA, Exploit-DB</div>
+    <div class="entry-sub info-sources">Vérifié le <?= date('d/m/Y à H:i', $info['time']) ?> · Sources : endoflife.date, GitHub, Debian, NVD, CISA, Exploit-DB</div>
+    </div>
     <?php endif; ?>
 
 </div>
