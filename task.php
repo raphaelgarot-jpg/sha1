@@ -1,285 +1,155 @@
 <?php
+// Ordres traités AVANT header.php : la réponse doit être du JSON pur
 require_once("core/functions.php");
 
 $tasks_file = __DIR__ . '/data/tasks.json';
-$daily_cache_file = __DIR__ . '/data/daily_tasks_cache.json';
-$today = date('Y-m-d');
-
-// --- 1. ROUTEUR AJAX CENTRALISÉ ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     handle_task_ajax_request($tasks_file, $_POST);
 }
 
-// --- 2. GESTION DU CACHE JOURNALIER DES SUGGESTIONS ---
-$todays_suggestions = [];
-if (file_exists($daily_cache_file)) {
-    $cache_data = json_decode(file_get_contents($daily_cache_file), true);
-    if (isset($cache_data['date']) && $cache_data['date'] === $today) {
-        $todays_suggestions = $cache_data['tasks'] ?? [];
-    }
+$all_tasks = load_tasks($tasks_file); // null : fichier illisible
+$tasks_by_room = $all_tasks ?? [];
+
+// Objectifs du jour : choisis une fois par jour, puis gardés
+$daily_file = __DIR__ . '/data/daily_tasks_cache.json';
+$daily = json_decode((string)@file_get_contents($daily_file), true);
+$picked = ($daily['date'] ?? '') === date('Y-m-d') ? ($daily['tasks'] ?? []) : [];
+if (!$picked && ($picked = pick_daily_tasks($tasks_by_room))) {
+    file_put_contents($daily_file, json_encode(['date' => date('Y-m-d'), 'tasks' => $picked], JSON_PRETTY_PRINT));
 }
-
-if (empty($todays_suggestions)) {
-    $todays_suggestions = pick_daily_tasks(load_tasks($tasks_file) ?? []);
-    if (!empty($todays_suggestions)) {
-        file_put_contents($daily_cache_file, json_encode([
-            'date' => $today,
-            'tasks' => $todays_suggestions
-        ], JSON_PRETTY_PRINT));
-    }
-}
-
-// --- 3. CHARGEMENT DU HEADER ET DU DOM W3C ---
-include("header.php");
-
-// --- 4. MOTEUR DE CALCUL CENTRALISÉ (Dette Domestique - Scores Négatifs) ---
-$conf_file = file_exists('conf/home_structure.conf') ? 'conf/home_structure.conf' : 'config/home_structure.conf';
-$rooms_conf = file_exists($conf_file) ? parse_ini_file($conf_file, true) : [];
-
-$tasks_data = file_exists($tasks_file) ? json_decode(file_get_contents($tasks_file), true) : [];
-$global_score_accum = 0;
-$global_effort_accum = 0;
-$room_stats = [];
-
-foreach ($rooms_conf as $name => $data) {
-    if (in_array($name, ['System', 'Defaults'])) continue;
-
-    $room_tasks = $tasks_data[$name] ?? [];
-    $r_score_accum = 0;
-    $r_effort_accum = 0;
-
-    foreach ($room_tasks as $tid => &$t) {
-        $days_elapsed = max(0, (time() - $t['last_done']) / 86400);
-        $freq = max(1, (float)($t['freq'] ?? 1));
-        $ratio = $days_elapsed / $freq;
-
-        $task_score = round(100 * (1 - $ratio));
-
-        $t['current_score'] = $task_score;
-        $effort = max(1, (int)($t['effort'] ?? 1));
-
-        // Une tâche très en retard compte au pire pour -100 % ; le tri utilise le score réel
-        $capped_score = max(-100, $task_score);
-        $r_score_accum += $capped_score * $effort;
-        $r_effort_accum += $effort;
-
-        $global_score_accum += $capped_score * $effort;
-        $global_effort_accum += $effort;
-    }
-    unset($t);
-
-    uasort($room_tasks, function($a, $b) {
-        if ($a['current_score'] == $b['current_score']) {
-            return $a['effort'] <=> $b['effort'];
-        }
-        return $a['current_score'] <=> $b['current_score'];
-    });
-
-    $room_stats[$name] = [
-        'score' => $r_effort_accum > 0 ? round($r_score_accum / $r_effort_accum) : 100,
-        'tasks' => $room_tasks
-    ];
-}
-
-// Objectifs du jour : faits si la tâche a été validée aujourd'hui ; les tâches supprimées disparaissent
+// Faits si la tâche a été validée aujourd'hui ; les tâches supprimées disparaissent
 $goals = [];
-foreach ($todays_suggestions as $st) {
-    $t = $tasks_data[$st['room']][$st['id']] ?? null;
-    if ($t !== null) {
-        $goals[] = ['label' => $t['label'], 'room' => $st['room'], 'done' => $t['last_done'] >= strtotime('today')];
-    }
+foreach ($picked as $goal) {
+    $t = $tasks_by_room[$goal['room']][$goal['id']] ?? null;
+    if ($t !== null) $goals[] = ['label' => $t['label'], 'room' => $goal['room'], 'done' => $t['last_done'] >= strtotime('today')];
 }
 $goals_done = count(array_filter($goals, fn($g) => $g['done']));
 
-$gesamt_sauberkeit = $global_effort_accum > 0 ? round($global_score_accum / $global_effort_accum) : 100;
+include("header.php");
 
-$color_gesamt = get_task_status_color($gesamt_sauberkeit);
+// Score d'une pièce et de la maison : moyenne des tâches, pondérée par leur effort
+$average = fn($sum, $effort) => $effort > 0 ? round($sum / $effort) : 100;
+$cards = [];
+$total = ['sum' => 0, 'effort' => 0];
+foreach ($rooms as $name => $data) {
+    if ($name === 'System' || $name === 'Defaults') continue;
+    $tasks = $tasks_by_room[$name] ?? [];
+    $sum = $effort_sum = 0;
+    foreach ($tasks as &$t) {
+        $t['effort'] = max(1, min(5, (int)($t['effort'] ?? 1)));
+        $t['score'] = get_task_score($t);
+        // Une tâche très en retard compte au pire pour -100 % ; le tri utilise le score réel
+        $sum += max(-100, $t['score']) * $t['effort'];
+        $effort_sum += $t['effort'];
+    }
+    unset($t);
+    uasort($tasks, fn($a, $b) => [$a['score'], $a['effort']] <=> [$b['score'], $b['effort']]);
+    $total['sum'] += $sum;
+    $total['effort'] += $effort_sum;
+    $cards[$name] = ['icon' => $data['icon'] ?? '🏠', 'wide' => !empty($data['wide_display']), 'score' => $average($sum, $effort_sum), 'tasks' => $tasks];
+}
+// Maison en premier, puis les pièces qui ont le plus de tâches
+uksort($cards, fn($a, $b) => [$b === 'Maison', count($cards[$b]['tasks'])] <=> [$a === 'Maison', count($cards[$a]['tasks'])]);
+
+$house_score = $average($total['sum'], $total['effort']);
+$units = ['d' => 'j', 'w' => 'sem', 'm' => 'mois'];
+$text = fn($value) => htmlspecialchars((string)$value, ENT_QUOTES);
+/** Barre de propreté ; hachurée en dessous de 0 % */
+$bar = fn($score) => '<div class="gauge-bar' . ($score < 0 ? ' gauge-debt' : '') . '"><div style="width: ' . max(0, min(100, $score)) . '%;"></div></div>';
 ?>
 
-<div class="container">
-    <?php if (load_tasks($tasks_file) === null): ?>
-        <div class="room-card task-file-error">
-            ⚠️ Fichier des tâches illisible. Les modifications sont bloquées ; copies de secours dans data/tasks_backups.
-        </div>
+<div class="ember">
+
+    <?php if ($all_tasks === null): ?>
+        <div class="card notice house-card">⚠️ Fichier des tâches illisible. Les modifications sont bloquées ; copies de secours dans data/tasks_backups.</div>
     <?php endif; ?>
-    <div class="room-card task-global-card" style="border-color: <?= $color_gesamt ?>; border-top-color: <?= $color_gesamt ?>;">
-        <div class="task-global-header">
-            <div class="room-title task-global-title" style="color: <?= $color_gesamt ?>;">
-                <span>🧹</span> PROPRETÉ GÉNÉRALE <?= ($gesamt_sauberkeit < 0) ? '<small class="task-debt">(DETTE)</small>' : '' ?>
+
+    <section class="card house-card <?= get_task_level($house_score) ?><?= $house_score < 0 ? ' card-bad' : '' ?>">
+        <div class="card-head"><span class="icon-tile" aria-hidden="true"><span>🧹</span></span><h2>Propreté générale</h2></div>
+        <div class="house-body">
+            <div class="house-score">
+                <div class="reading"><?= $house_score ?><span>%</span></div>
+                <?php if ($house_score < 0): ?><small>Dette</small><?php endif; ?>
             </div>
-            <div class="task-global-score" style="color: <?= $color_gesamt ?>;">
-                <?= $gesamt_sauberkeit ?> <small>%</small>
-            </div>
-            <!-- BARRE GLOBALE : Liseré si <= 0% et Fond hachuré si < 0% -->
-            <div class="task-progress-bg <?= ($gesamt_sauberkeit <= 0) ? 'critical-alert-border' : '' ?> <?= ($gesamt_sauberkeit < 0) ? 'task-negative-progress' : '' ?>">
-                <div class="task-progress-fill" style="width: <?= max(0, min(100, $gesamt_sauberkeit)) ?>%; background: <?= $color_gesamt ?>;"></div>
-            </div>
-        </div>
-
-        <?php if (!empty($goals)): ?>
-        <div class="task-suggestions-block">
-            <span class="task-suggestions-title"><?= $goals_done === count($goals) ? '🎉 Objectifs du jour terminés !' : "🎯 Objectifs du jour ($goals_done/" . count($goals) . ') :' ?></span>
-            <div class="task-suggestions-list">
-                <?php foreach ($goals as $goal): ?>
-                    <div class="task-suggestion-item<?= $goal['done'] ? ' goal-done' : '' ?>">
-                        <span class="task-suggestion-label"><?= $goal['done'] ? '✅ ' : '' ?><?= htmlspecialchars($goal['label']) ?></span>
-                        <span class="task-suggestion-room">(<?= htmlspecialchars($goal['room']) ?>)</span>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-        </div>
-        <?php endif; ?>
-    </div>
-
-    <div class="sha-main-grid">
-    <?php
-    $display_rooms = [];
-    $other_rooms = [];
-
-    foreach ($rooms_conf as $name => $data) {
-        if (in_array($name, ['System', 'Defaults'])) continue;
-        if ($name === 'Maison') {
-            $display_rooms['Maison'] = $data;
-        } else {
-            $other_rooms[$name] = $data;
-        }
-    }
-
-    uksort($other_rooms, function($a, $b) use ($room_stats) {
-        $count_a = count($room_stats[$a]['tasks'] ?? []);
-        $count_b = count($room_stats[$b]['tasks'] ?? []);
-        return $count_b <=> $count_a;
-    });
-
-    $display_rooms += $other_rooms;
-    $unit_labels = ['d' => 'j', 'w' => 'sem', 'm' => 'm'];
-
-    foreach ($display_rooms as $name => $data):
-        $stats = $room_stats[$name] ?? ['score' => 100, 'tasks' => []];
-        $score = $stats['score'];
-        $color_room = get_task_status_color($score);
-        $is_wide = !empty($data['wide_display']) ? 'wide' : '';
-    ?>
-        <div class="room-card <?= $is_wide ?>">
-            <div class="room-head task-room-head">
-                <div class="room-title task-title-nowrap">
-                    <span><?= $data['icon'] ?? '🏠' ?></span> <?= strtoupper($name) ?>
-                </div>
-                <!-- BARRE PIÈCE : Liseré si <= 0% et Fond hachuré si < 0% -->
-                <div class="task-progress-bar-wrapper <?= ($score <= 0) ? 'critical-alert-border' : '' ?> <?= ($score < 0) ? 'task-negative-progress' : '' ?>">
-                    <div class="task-progress-fill" style="width: <?= max(0, min(100, $score)) ?>%; background: <?= $color_room ?>;"></div>
-                    <span class="task-progress-percent">
-                        <?= $score ?>%
-                    </span>
-                </div>
-            </div>
-
-            <div class="room-body flex-column task-room-body">
-                <?php if (!empty($stats['tasks'])): ?>
-                    <?php foreach ($stats['tasks'] as $tid => $t):
-                        $days_elapsed = round((time() - $t['last_done']) / 86400, 1);
-                        $task_score = $t['current_score'] ?? 0;
-                        $bar_color = get_task_status_color($task_score);
-
-                        $comment_text = htmlspecialchars($t['comment'] ?? '', ENT_QUOTES);
-                        $display_val = $t['freq_value'] ?? $t['freq'];
-                        $raw_unit = $t['freq_unit'] ?? 'd';
-                        $display_unit = $unit_labels[$raw_unit];
-
-                        $js_label = htmlspecialchars(addslashes($t['label']), ENT_QUOTES);
-                        $js_comment = htmlspecialchars(addslashes($t['comment'] ?? ''), ENT_QUOTES);
-
-                        $effort_stars = str_repeat('⭐', max(1, min(5, (int)($t['effort'] ?? 1))));
-                    ?>
-                        <div class="dev-row task-dev-row">
-                            <div class="task-info">
-                                <span class="task-label-wrapper">
-                                    <span class="task-label-text"><?= htmlspecialchars($t['label']) ?></span>
-                                    <?php if (!empty($t['comment'])): ?>
-                                        <span class="task-tooltip-wrapper">💬<span class="task-tooltip"><?= $comment_text ?></span></span>
-                                    <?php endif; ?>
-                                </span>
-                                <!-- SOUS-TITRE ÉPURÉ SANS BADGE DE POURCENTAGE BRUT -->
-                                <span class="task-details">
-                                    <span class="task-stars"><?= $effort_stars ?></span> | 🔄 <?= $display_val . $display_unit ?> | ⌛ <?= $days_elapsed ?>j
-                                </span>
-                            </div>
-
-                            <div class="task-actions task-actions-responsive">
-                                <div class="task-buttons-grid">
-                                    <button class="toggle-btn btn-off task-btn-responsive" onclick="doneTask('<?= $name ?>', '<?= $tid ?>')" title="Fait !">✓</button>
-                                    <button class="toggle-btn task-btn-responsive btn-edit-task" onclick="editTask('<?= $name ?>', '<?= $tid ?>', '<?= $js_label ?>', <?= $t['effort'] ?>, <?= $display_val ?>, '<?= $raw_unit ?>', '<?= $js_comment ?>', <?= $t['last_done'] ?>)" title="Modifier">✏️</button>
-                                    <button class="toggle-btn btn-on task-btn-responsive" onclick="deleteTask('<?= $name ?>', '<?= $tid ?>')" title="Supprimer">🗑</button>
-                                </div>
-
-                                <!-- MINI-BARRE TÂCHE : Liseré si <= 0% et Fond hachuré noir/rouge si < 0% -->
-                                <div class="task-mini-bar-bg <?= ($task_score <= 0) ? 'critical-alert-border' : '' ?> <?= ($task_score < 0) ? 'task-negative-progress' : '' ?>">
-                                    <div class="task-progress-fill" style="width: <?= max(0, min(100, $task_score)) ?>%; background: <?= $bar_color ?>;"></div>
-                                </div>
-                            </div>
-                        </div>
+            <div class="house-main">
+                <?= $bar($house_score) ?>
+                <?php if ($goals): ?>
+                <div class="goals">
+                    <b><?= $goals_done === count($goals) ? '🎉 Objectifs du jour terminés !' : "🎯 Objectifs du jour ($goals_done/" . count($goals) . ')' ?></b>
+                    <?php foreach ($goals as $goal): ?>
+                    <span class="chip<?= $goal['done'] ? ' goal-done' : '' ?>"><?= $goal['done'] ? '✅ ' : '' ?><span><?= $text($goal['label']) ?></span> <small><?= $text($goal['room']) ?></small></span>
                     <?php endforeach; ?>
+                </div>
                 <?php endif; ?>
-
-                <div class="btn-add-task-container">
-                    <button class="toggle-btn btn-add-task" type="button" onclick="promptNewTask('<?= $name ?>')">+ Tâche</button>
-                </div>
             </div>
         </div>
-    <?php endforeach; ?>
-    </div>
-</div>
+    </section>
 
-<!-- MODAL HTML -->
-<div id="taskModal" class="task-modal-overlay">
-    <div class="room-card task-modal-content">
-        <div class="room-head task-modal-header">
-            <div class="room-title" id="modalTitle">Tâche</div>
-        </div>
-        <form id="taskForm" onsubmit="submitTaskForm(event)">
-            <input type="hidden" id="modalAction" name="action" value="add">
-            <input type="hidden" id="modalRoom" name="room" value="">
-            <input type="hidden" id="modalId" name="id" value="">
-
-            <div class="task-modal-form-group">
-                <label class="task-modal-label">Titre :</label>
-                <input type="text" id="modalLabel" name="label" required class="task-modal-input">
-            </div>
-
-            <div class="task-modal-row">
-                <div class="task-modal-col">
-                    <label class="task-modal-label">Effort (1-5) :</label>
-                    <input type="number" id="modalEffort" name="effort" min="1" max="5" value="1" required class="task-modal-input">
+    <div class="card-grid">
+        <?php foreach ($cards as $name => $card): ?>
+        <section class="card<?= $card['wide'] ? ' card-wide' : '' ?>" data-room="<?= $text($name) ?>">
+            <div class="<?= get_task_level($card['score']) ?>">
+                <div class="card-head">
+                    <span class="icon-tile" aria-hidden="true"><span><?= $card['icon'] ?></span></span><h2><?= $text($name) ?></h2>
+                    <span class="badge badge-ember badge-level"><?= $card['score'] ?> %</span>
+                    <button type="button" class="round-btn" onclick="promptNewTask(this)" title="Nouvelle tâche" aria-label="Nouvelle tâche : <?= $text($name) ?>">+</button>
                 </div>
-                <div class="task-modal-col-2">
-                    <label class="task-modal-label">Fréquence :</label>
-                    <div class="task-modal-input-group">
-                        <input type="number" id="modalFreqVal" name="freq_value" min="1" value="1" required class="task-modal-input-half">
-                        <select id="modalFreqUnit" name="freq_unit" class="task-modal-input-half">
-                            <option value="d">Jours</option>
-                            <option value="w">Semaines</option>
-                            <option value="m">Mois</option>
-                        </select>
+                <div class="room-gauge"><?= $bar($card['score']) ?></div>
+            </div>
+            <ul class="entry-list">
+                <?php foreach ($card['tasks'] as $id => $t):
+                    $freq = $t['freq_value'] ?? $t['freq'] ?? 1;
+                    $unit = isset($units[$t['freq_unit'] ?? '']) ? $t['freq_unit'] : 'd';
+                    $comment = $t['comment'] ?? '';
+                    $label = $text($t['label']);
+                ?>
+                <li class="entry task <?= get_task_level($t['score']) ?>" data-id="<?= $text($id) ?>" data-label="<?= $label ?>" data-effort="<?= $t['effort'] ?>" data-freq="<?= $text($freq) ?>" data-unit="<?= $unit ?>" data-comment="<?= $text($comment) ?>" data-last-done="<?= (int)$t['last_done'] ?>">
+                    <div class="entry-main">
+                        <div class="entry-name"><?= $label ?></div>
+                        <?php if ($comment !== ''): ?><div class="entry-label">💬 <?= $text($comment) ?></div><?php endif; ?>
+                        <div class="entry-sub"><i class="task-stars" role="img" aria-label="Effort <?= $t['effort'] ?> sur 5"><?= str_repeat('⭐', $t['effort']) ?></i> <span title="Fréquence"><i>🔄</i> <?= $text($freq) . ' ' . $units[$unit] ?></span> <span title="Temps depuis la dernière fois"><i>⌛</i> <?= round((time() - $t['last_done']) / 86400, 1) ?> j</span></div>
+                        <?= $bar($t['score']) ?>
                     </div>
-                </div>
-            </div>
+                    <div class="task-actions">
+                        <button type="button" class="round-btn task-done" onclick="doneTask(this)" title="Fait !" aria-label="Fait : <?= $label ?>">✓</button>
+                        <button type="button" class="round-btn" onclick="editTask(this)" title="Modifier" aria-label="Modifier : <?= $label ?>"><i>✏️</i></button>
+                        <button type="button" class="round-btn task-delete" onclick="deleteTask(this)" title="Supprimer" aria-label="Supprimer : <?= $label ?>"><i>🗑️</i></button>
+                    </div>
+                </li>
+                <?php endforeach; ?>
+            </ul>
+        </section>
+        <?php endforeach; ?>
+    </div>
 
-            <div class="task-modal-form-group">
-                <label class="task-modal-label">Date du dernier changement :</label>
-                <input type="datetime-local" id="modalLastDone" name="last_done" required class="task-modal-input task-modal-input-datetime">
+    <?php // <dialog> : Échap et le blocage de la page sont gérés par le navigateur ?>
+    <dialog id="taskModal" class="card task-dialog" aria-labelledby="modalTitle">
+        <div class="card-head"><span class="icon-tile" aria-hidden="true"><span>🧹</span></span><h2 id="modalTitle">Tâche</h2></div>
+        <form id="taskForm" onsubmit="submitTaskForm(event)">
+            <input type="hidden" name="action">
+            <input type="hidden" name="room">
+            <input type="hidden" name="id">
+            <label>Titre <input type="text" name="label" required class="field"></label>
+            <div class="form-row">
+                <label>Effort (1 à 5) <input type="number" name="effort" min="1" max="5" value="1" required class="field"></label>
+                <label>Fréquence <input type="number" name="freq_value" min="1" value="1" required class="field"></label>
+                <label>Unité
+                    <select name="freq_unit" class="field">
+                        <option value="d">Jours</option>
+                        <option value="w">Semaines</option>
+                        <option value="m">Mois</option>
+                    </select>
+                </label>
             </div>
-
-            <div class="task-modal-form-group task-modal-mb20">
-                <label class="task-modal-label">Commentaire (optionnel) :</label>
-                <input type="text" id="modalComment" name="comment" class="task-modal-input">
-            </div>
-
-            <div class="task-modal-actions">
-                <button type="button" class="toggle-btn btn-modal-cancel" onclick="toggleTaskModal(false)">Annuler</button>
-                <button type="submit" class="toggle-btn btn-off btn-modal-submit">Enregistrer</button>
+            <label>Dernière fois <input type="datetime-local" name="last_done" required class="field"></label>
+            <label>Commentaire (facultatif) <input type="text" name="comment" class="field"></label>
+            <div class="form-actions">
+                <button type="button" class="device-btn" onclick="this.closest('dialog').close()">Annuler</button>
+                <button type="submit" class="device-btn btn-primary">Enregistrer</button>
             </div>
         </form>
-    </div>
+    </dialog>
+
 </div>
 
 <?php include("footer.php"); ?>

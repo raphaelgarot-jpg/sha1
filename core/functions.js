@@ -2,15 +2,12 @@
  * A.S.H.E.S. 2026 - Fonctions JavaScript Core
  */
 
-// --- ÉTAT GLOBAL ---
-window.isTaskModalOpen = false;
-
 // ==========================================
 // AUTO-REFRESH INVISIBLE (AJAX)
 // ==========================================
 // .loading : ordre en cours d'envoi (volets, chauffage), le refresh effacerait son affichage
 let setpointEditUntil = 0; // consigne de chauffage en cours de choix (heiz.php)
-const isPageBusy = () => window.isTaskModalOpen || Date.now() < setpointEditUntil || document.querySelector('.container .loading');
+const isPageBusy = () => Date.now() < setpointEditUntil || document.querySelector('.task-dialog[open], .container .loading');
 
 function startAutoRefresh() {
     if (!document.querySelector('.container')) return;
@@ -373,86 +370,69 @@ function formatToDatetimeLocal(timestamp) {
     return d.toISOString().slice(0, 16);
 }
 
-function toggleTaskModal(state) {
-    document.getElementById('taskModal').style.display = state ? 'flex' : 'none';
-    window.isTaskModalOpen = state; 
+// Ouvre le formulaire ; values : nom du champ => valeur
+function openTaskForm(title, values) {
+    const form = document.getElementById('taskForm');
+    form.reset();
+    for (const [name, value] of Object.entries(values)) form.elements[name].value = value;
+    document.getElementById('modalTitle').textContent = title;
+    document.getElementById('taskModal').showModal();
 }
 
-function promptNewTask(room) {
-    document.getElementById('taskForm').reset();
-    document.getElementById('modalTitle').innerText = 'Nouvelle tâche : ' + room;
-    document.getElementById('modalAction').value = 'add';
-    document.getElementById('modalRoom').value = room;
-    document.getElementById('modalId').value = '';
-    
-    document.getElementById('modalLastDone').value = formatToDatetimeLocal(Math.floor(Date.now() / 1000));
-    toggleTaskModal(true);
+const taskRoom = btn => btn.closest('[data-room]').dataset.room;
+
+function promptNewTask(btn) {
+    const room = taskRoom(btn);
+    openTaskForm('Nouvelle tâche : ' + room, { action: 'add', room, id: '', last_done: formatToDatetimeLocal(Math.floor(Date.now() / 1000)) });
 }
 
-function editTask(room, id, label, effort, freqVal, freqUnit, comment, lastDoneTs) {
-    document.getElementById('modalTitle').innerText = 'Modifier : ' + room;
-    document.getElementById('modalAction').value = 'edit';
-    document.getElementById('modalRoom').value = room;
-    document.getElementById('modalId').value = id;
-    
-    document.getElementById('modalLabel').value = label;
-    document.getElementById('modalEffort').value = effort;
-    document.getElementById('modalFreqVal').value = freqVal;
-    document.getElementById('modalFreqUnit').value = freqUnit;
-    document.getElementById('modalComment').value = comment;
-    document.getElementById('modalLastDone').value = formatToDatetimeLocal(lastDoneTs);
-
-    toggleTaskModal(true);
+function editTask(btn) {
+    const room = taskRoom(btn), task = btn.closest('.task').dataset;
+    openTaskForm('Modifier : ' + room, {
+        action: 'edit', room, id: task.id, label: task.label, effort: task.effort,
+        freq_value: task.freq, freq_unit: task.unit, comment: task.comment, last_done: formatToDatetimeLocal(task.lastDone)
+    });
 }
 
-function submitTaskForm(e) {
-    e.preventDefault();
-    const formData = new FormData(document.getElementById('taskForm'));
-    
-    fetch(window.location.href, { method: 'POST', body: formData })
-        .then(async (r) => {
-            if (!r.ok) throw new Error("Erreur HTTP : " + r.status);
-            const text = await r.text();
-            try {
-                return JSON.parse(text);
-            } catch (err) {
-                console.error("Réponse PHP corrompue (HTML/Erreur au lieu de JSON) :", text);
-                throw new Error("PHP a renvoyé une erreur non-JSON. Regarde la console (F12).");
-            }
-        })
-        .then(res => { 
-            if (res && res.success) {
-                toggleTaskModal(false);
-                location.reload(); 
-            } else {
-                console.error("Erreur logique PHP :", res);
-                alert('❌ Non enregistré : ' + (res && res.message ? res.message : 'erreur inconnue'));
-            }
-        })
-        .catch(err => {
-            console.error("Échec de la soumission AJAX :", err);
-            alert(err.message);
-        });
+// Envoie une modification ; true si elle est enregistrée
+async function postTask(body, btn) {
+    btn.disabled = true; // un double clic créerait la tâche deux fois
+    try {
+        const response = await fetch('task.php', { method: 'POST', body });
+        if (!response.ok) throw new Error("Erreur HTTP " + response.status);
+        const data = await response.json().catch(() => { throw new Error("Réponse illisible du serveur."); });
+        if (!data.success) throw new Error(data.message || "Erreur inconnue.");
+        return true;
+    } catch (err) {
+        alert('❌ Non enregistré : ' + err.message);
+        return false;
+    } finally {
+        btn.disabled = false;
+    }
 }
 
-function postTaskAction(action, room, id) {
-    const fd = new FormData();
-    fd.append('action', action); fd.append('room', room); fd.append('id', id);
-    fetch(window.location.href, { method: 'POST', body: fd })
-        .then(r => r.json())
-        .then(res => {
-            if (!res.success) throw new Error(res.message);
-            location.reload();
-        })
-        .catch(err => alert('❌ Non enregistré : ' + err.message));
+async function submitTaskForm(event) {
+    event.preventDefault();
+    const form = event.target;
+    if (!await postTask(new FormData(form), event.submitter || form.querySelector('[type=submit]'))) return;
+    form.closest('dialog').close();
+    refreshContainer();
 }
 
-function doneTask(room, id) {
-    postTaskAction('done', room, id);
+async function postTaskAction(action, btn) {
+    const body = new FormData();
+    body.append('action', action);
+    body.append('room', taskRoom(btn));
+    body.append('id', btn.closest('.task').dataset.id);
+    if (await postTask(body, btn)) refreshContainer();
 }
 
-function deleteTask(room, id) {
-    if (confirm('Supprimer cette tâche ?')) postTaskAction('delete', room, id);
+function doneTask(btn) {
+    postTaskAction('done', btn);
+}
+
+function deleteTask(btn) {
+    if (confirm(`Supprimer la tâche « ${btn.closest('.task').dataset.label} » ?`)) postTaskAction('delete', btn);
 }
 
 // ==========================================

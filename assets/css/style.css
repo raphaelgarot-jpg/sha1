@@ -16,7 +16,6 @@
     --green: #00e676;               /* Vert plasma / Appareils actifs */
     --red: #ff1744;                 /* Rouge braise vive / Alertes et coupures */
     --orange: #ff9100;              /* Magma orange vif pour le menu */
-    --yellow: #ffd600;              /* 🟩 Jaune vif / Seuil 26% à 50% */
 
     /* Nouveau design : en-tête, menu, pied de page et pages converties (.ember) */
     --text: #f1e9e1;
@@ -88,7 +87,7 @@ body {
 
 /* --- ÉLÉMENTS COMMUNS DU NOUVEAU DESIGN --- */
 .sha-header, .sidebar, .sha-footer, .ember { font: 15px/1.35 var(--font-main); color: var(--text); }
-.burger, .menu-close, .menu-item, .action-card, .device-btn, .ack-btn, .switch { font: inherit; color: inherit; cursor: pointer; }
+.burger, .menu-close, .menu-item, .action-card, .device-btn, .round-btn, .switch { font: inherit; color: inherit; cursor: pointer; }
 
 .phoenix { flex: none; width: 40px; height: 34px; filter: drop-shadow(0 0 7px rgba(255, 100, 20, .75)); }
 .phoenix::before {
@@ -147,7 +146,7 @@ body {
 }
 .sidebar[open] { transform: none; }
 @starting-style { .sidebar[open] { transform: translateX(100%); } }
-.sidebar::backdrop { background: rgba(10, 8, 6, .6); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
+.sidebar::backdrop, .task-dialog::backdrop { background: rgba(10, 8, 6, .6); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
 .menu-head { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 18px 14px 18px 22px; border-bottom: 1px solid var(--line); }
 .menu-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: linear-gradient(90deg, transparent, var(--ember) 30%, #ffd06a 50%, var(--ember) 70%, transparent); }
 .menu-head h2 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: .09em; background: var(--gold-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -246,43 +245,7 @@ body {
 }
 .room-title span { font-size: 1.4rem; }
 
-/* --- STECKDOSEN & LIGHTS --- */
-.dev-row { 
-    display: flex; 
-    align-items: center; 
-    justify-content: space-between; 
-    padding: 8px 10px; 
-    border-bottom: 1px solid rgba(93,82,81,0.25); 
-    transition: all 0.3s ease; 
-}
-.dev-row.offline { opacity: 0.4; border-left: 3px solid transparent; }
-.dev-row.state-on { 
-    border-left: 3px solid var(--green); 
-    background: rgba(0, 230, 118, 0.02); 
-}
-.dev-row.state-off { border-left: 3px solid transparent; }
-.dev-name { font-size: 0.85rem; color: #fff; display: flex; align-items: center; gap: 8px; }
-
-
-.toggle-btn { 
-    -webkit-appearance: none;
-    appearance: none;
-    color: #ffffff; 
-    border: none; 
-    padding: 5px 16px; 
-    font-size: 0.75rem; 
-    font-weight: 900; 
-    border-radius: 6px; 
-    cursor: pointer; 
-    min-width: 65px; 
-    transition: all 0.2s ease; 
-}
-.toggle-btn.btn-on { background: var(--red); }
-.toggle-btn.btn-off { background: var(--green); }
-.toggle-btn:active { transform: scale(0.95); }
-
 .badge { font-size: 0.75rem; padding: 4px 10px; border-radius: 20px; font-weight: bold; }
-.flex-column { display: flex; flex-direction: column; gap: 10px; }
 
 /* --- FOOTER --- */
 /* Toujours visible en bas de l'écran ; au-dessus du contenu, sous l'en-tête, le menu et les fenêtres */
@@ -309,15 +272,6 @@ body {
     .footer-date { display: none; }
 }
 
-/* =====================================================================
-   🚀 NOUVEAU BLOC : SHA STROM GRID UTILITIES & INTEGRATION COCKPIT (V1.10)
-   ===================================================================== */
-.sha-main-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
-    gap: 20px;
-}
-
 /* 📱 SÉCURITÉ ABSOLUE RESPONSIVE IOS & SMARTPHONES */
 @media (max-width: 768px) {
     .container {
@@ -327,25 +281,10 @@ body {
         max-width: 100% !important;
     }
 
-    /* Passage en colonne unique pour les cartes des pièces */
-    .sha-main-grid {
-        grid-template-columns: 1fr !important;
-        gap: 15px !important;
-    }
-
     /* Neutralisation de la double largeur de l'Arbeitszimmer */
     .room-card {
         grid-column: span 1 !important;
         width: 100% !important;
-    }
-    
-    /* 💡 CONSERVATION DU FLEX HORIZONTAL : Les lignes restent de vraies lignes ! */
-    .dev-row {
-        display: flex !important;
-        flex-direction: row !important;
-        justify-content: space-between !important;
-        align-items: center !important;
-        padding: 10px 10px !important;
     }
 }
 
@@ -513,332 +452,6 @@ body {
 }
 
 /* =====================================================================
-   🧹 HAUSHALT / TASK MANAGER (task.php)
-   ===================================================================== */
-.task-global-card {
-    margin-bottom: 25px;
-    border: 1px solid rgba(255, 152, 0, 0.4); /* Equivalent à #ff980066 */
-    border-top: 3px solid #ff9800;
-    padding: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 15px;
-}
-
-.task-global-title {
-    justify-content: center;
-    color: #ff9800;
-}
-
-.task-global-score {
-    font-size: 2.8rem;
-    font-weight: 900;
-    line-height: 1;
-    text-align: center;
-    color: #ff9800;
-}
-
-.task-global-score small {
-    font-size: 1rem;
-    color: #444;
-}
-
-.task-progress-bg {
-    height: 8px;
-    background: #111;
-    border-radius: 4px;
-    overflow: hidden;
-    border: 1px solid #222;
-}
-
-.task-progress-fill {
-    background: #ff9800;
-    height: 100%;
-    transition: width 0.5s;
-}
-
-.task-room-body {
-    padding: 10px 20px;
-}
-
-.btn-add-task-container {
-    margin-top: 10px;
-    text-align: center;
-}
-
-.btn-add-task {
-    background: #3498db;
-    width: 100%;
-    padding: 10px;
-}
-/* --- TOOLTIP TACHES (ULTRA RAPIDE & MOBILE) --- */
-.task-tooltip-wrapper {
-    position: relative;
-    cursor: pointer;
-}
-
-.task-tooltip {
-    visibility: hidden;
-    opacity: 0;
-    position: absolute;
-    bottom: 100%;
-    left: 0;
-    background: var(--header-bg);
-    border: 1px solid var(--orange);
-    color: #fff;
-    padding: 8px 12px;
-    border-radius: var(--radius-sm);
-    font-size: 0.75rem;
-    white-space: normal;
-    min-width: 200px;
-    max-width: 300px;
-    z-index: 100;
-    transition: opacity 0.1s ease; /* 🚀 Affichage quasi-immédiat */
-    pointer-events: none;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.5);
-    margin-bottom: 8px;
-}
-
-/* Déclencheur Hover (PC) et Active (Mobile via clic) */
-.task-tooltip-wrapper:hover .task-tooltip,
-.task-tooltip-wrapper.active .task-tooltip {
-    visibility: visible;
-    opacity: 1;
-}
-
-/* =====================================================================
-   🧹 HAUSHALT : UI DES TÂCHES & RESPONSIVE MOBILE
-   ===================================================================== */
-
-.task-info {
-    display: flex;
-    flex-direction: column;
-    flex-grow: 1;
-}
-
-.task-actions {
-    display: flex;
-    gap: 8px;
-    flex-shrink: 0;
-}
-
-/* 📱 ADAPTATION MOBILE (Écrans < 768px) */
-@media (max-width: 768px) {
-    
-    .task-actions {
-        width: 100%;
-        justify-content: space-between; /* Espace les boutons uniformément */
-        margin-top: 8px;
-    }
-    
-    .task-actions .toggle-btn {
-        flex: 1; /* Les boutons prennent toute la largeur disponible */
-        padding: 12px 0; /* Zone de tap plus grande pour les doigts */
-        font-size: 1rem;
-    }
-}
-/* 📱 ADAPTATION MOBILE (Écrans < 768px) */
-@media (max-width: 768px) {
-    /* On surcharge les !important de la classe .dev-row */
-    
-    .task-actions {
-        width: 100% !important;
-        justify-content: space-between !important;
-        margin-top: 12px !important;
-    }
-    
-    .task-actions .toggle-btn {
-        flex: 1 !important;
-        padding: 12px 0 !important;
-        font-size: 1rem !important;
-    }
-}
-/* 2. assets/css/style.css : Nettoyage des styles inline de la modale */
-.task-modal-overlay {
-    display: none; 
-    position: fixed; 
-    top: 0; left: 0; width: 100%; height: 100%; 
-    background: rgba(0,0,0,0.8); 
-    z-index: 9999; 
-    align-items: center; justify-content: center;
-}
-
-.task-modal-content {
-    width: 90%; max-width: 500px; 
-    padding: 20px; box-sizing: border-box;
-}
-
-.task-modal-header {
-    margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
-}
-
-.task-modal-form-group {
-    margin-bottom: 15px;
-}
-
-.task-modal-label {
-    display: block; margin-bottom: 5px; font-size: 0.85rem; color: #aaa;
-}
-
-.task-modal-input {
-    width: 100%; padding: 8px; 
-    background: var(--bg-dark); color: #fff; 
-    border: 1px solid var(--border); border-radius: 4px;
-}
-
-.task-modal-input-half {
-    width: 50%; padding: 8px; 
-    background: var(--bg-dark); color: #fff; 
-    border: 1px solid var(--border); border-radius: 4px;
-}
-
-.task-modal-row {
-    display: flex; gap: 15px; margin-bottom: 15px;
-}
-
-.task-modal-col {
-    flex: 1;
-}
-.task-modal-col-2 {
-    flex: 2;
-}
-
-.task-modal-input-group {
-    display: flex; gap: 5px;
-}
-
-.task-modal-actions {
-    display: flex; justify-content: flex-end; gap: 10px;
-}
-/* 1. À ajouter dans assets/css/style.css */
-
-/* Design mobile par défaut (iOS) : Compact */
-.task-actions-responsive {
-    display: flex;
-    flex-direction: column;
-    flex: 0 0 130px;
-    width: 130px;
-    gap: 6px;
-    box-sizing: border-box;
-}
-.task-buttons-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 4px;
-    width: 100%;
-    box-sizing: border-box;
-}
-
-.task-btn-responsive {
-    -webkit-appearance: none;
-    appearance: none;
-    margin: 0;
-    min-width: 0;
-    padding: 4px 0;
-    min-height: 30px;
-    width: 100%;
-    box-sizing: border-box;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 6px;
-}
-
-/* Design Desktop (PC) : Élargi */
-@media (min-width: 768px) {
-    .task-actions-responsive {
-        flex: 0 0 180px;
-        width: 180px;
-    }
-    .task-buttons-grid {
-        gap: 6px;
-    }
-    .task-btn-responsive {
-        padding: 6px 0;
-        min-height: 32px;
-    }
-}
-
-/* --- HAUSHALT : AFFICHAGE 2 COLONNES POUR LES CARTES LARGES (HAUS) --- */
-.room-card.wide .task-room-body {
-    display: grid !important; /* Force la bascule de flex à grid */
-    grid-template-columns: repeat(2, 1fr);
-    gap: 15px;
-    align-items: start; /* Empêche les lignes de s'étirer verticalement */
-}
-
-/* Le bouton d'ajout de tâche doit prendre toute la largeur en bas de la grille */
-.room-card.wide .btn-add-task-container {
-    grid-column: 1 / -1; 
-    margin-top: 5px;
-}
-
-/* 📱 Responsive : Retour sur 1 colonne pour les tablettes et mobiles */
-@media (max-width: 1024px) {
-    .room-card.wide .task-room-body {
-        grid-template-columns: 1fr;
-    }
-}
-/* --- TÂCHES / HAUSHALT EXTENSION --- */
-.task-global-header { display: flex; flex-direction: column; gap: 10px; }
-.task-suggestions-block { border-top: 1px solid rgba(255,255,255,0.08); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
-.task-suggestions-title { font-size: 0.75rem; color: var(--orange); font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; }
-.task-suggestions-list { display: flex; gap: 8px; flex-wrap: wrap; }
-.task-suggestion-item { background: rgba(0,0,0,0.2); border: 1px solid var(--border); padding: 5px 10px; border-radius: var(--radius-sm); font-size: 0.8rem; display: flex; align-items: center; gap: 6px; }
-.task-suggestion-label { color: #eee; font-weight: bold; }
-.task-suggestion-room { font-size: 0.65rem; color: #888; }
-.task-room-head { display: flex; align-items: center; gap: 15px; margin-bottom: 10px; }
-.task-title-nowrap { white-space: nowrap; margin: 0; }
-.task-progress-bar-wrapper { flex: 1; height: 16px; background: #333; border-radius: 8px; position: relative; overflow: hidden; box-shadow: inset 0 1px 3px rgba(0,0,0,0.5); }
-.task-progress-percent { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 0.75rem; font-weight: bold; text-shadow: 1px 1px 2px rgba(0,0,0,0.8); }
-.task-dev-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); min-height: 50px; width: 100%; box-sizing: border-box; }
-.task-label-wrapper { color: #eee; font-weight: bold; font-size: 0.95rem; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.task-label-text { word-break: break-word; line-height: 1.2; }
-.task-mini-bar-bg {
-    width: 100%;
-    height: 5px;
-    background: #333;
-    border-radius: 3px;
-    overflow: hidden;
-    box-sizing: border-box;
-    margin-top: 2px;
-}
-.btn-edit-task { background: #f39c12; }
-.task-modal-mb20 { margin-bottom: 20px; }
-.btn-modal-cancel { background: #555; }
-.btn-modal-submit { padding: 0 20px; }
-
-/* Liseré rouge d'alerte critique si score <= 5% */
-.critical-alert-border {
-    border: 1px solid var(--red) !important;
-    box-shadow: 0 0 8px rgba(255, 23, 68, 0.7) !important;
-}
-
-.task-mini-bar-bg.critical-alert-border {
-    border: none !important;
-    box-shadow: 0 0 0 1px var(--red), 0 0 6px rgba(255, 23, 68, 0.8) !important;
-}
-
-/* 🟩 RÉDUCTION & ALIGNEMENT DES ÉTOILES D'EFFORT (FIX IOS WEBKIT) */
-.task-stars {
-    font-size: 0.65rem;
-    display: inline-block;
-    vertical-align: middle;
-    letter-spacing: -1px;
-    line-height: 1;
-}
-
-/* --- MOTIF HACHURÉ NOIR / ROUGE POUR SCORES NÉGATIFS (< 0%) --- */
-.task-negative-progress {
-    background: repeating-linear-gradient(
-        135deg,
-        #111111,
-        #111111 6px,
-        #b71c1c 6px,
-        #b71c1c 12px
-    ) !important;
-}
-/* =====================================================================
    ☁️ WEATHER HUB (weather.php)
    ===================================================================== */
 
@@ -898,13 +511,6 @@ body {
 .room-body.index-body { padding: 20px; min-height: 100px; display: flex; align-items: center; justify-content: center; }
 .index-count { text-align: center; color: var(--text-ash); }
 .index-count div { font-size: 0.6rem; font-weight: 900; text-transform: uppercase; letter-spacing: 1px; opacity: 0.7; }
-
-/* --- HAUSHALT : MESSAGES & DÉTAILS --- */
-.room-card.task-file-error { border: 2px solid var(--red); padding: 15px; margin-bottom: 20px; text-align: center; color: var(--red); }
-.room-title small.task-debt { color: var(--red); font-size: 0.75rem; }
-.goal-done { opacity: 0.6; }
-.goal-done .task-suggestion-label { text-decoration: line-through; }
-.task-details { font-size: 0.75rem; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* =====================================================================
    ⚡ ÉLECTRICITÉ (strom.php)
@@ -984,10 +590,10 @@ body {
 .entry-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 45%; text-align: right; }
 
 /* Acquittement d'un appareil absent */
-.ack-btn { width: 34px; height: 34px; padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: none; color: var(--muted); line-height: 1; touch-action: manipulation; transition: background .25s, color .25s; }
-.ack-btn:hover { background: rgba(255, 160, 50, .14); color: var(--gold); }
-.ack-btn[aria-pressed=true] { border-color: rgba(255, 150, 30, .75); background: #5a3208; color: var(--gold); }
-.ack-btn:disabled { opacity: .5; cursor: progress; }
+.round-btn { width: 34px; height: 34px; padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: none; color: var(--muted); line-height: 1; touch-action: manipulation; transition: background .25s, color .25s; }
+.round-btn:hover { background: rgba(255, 160, 50, .14); color: var(--gold); }
+.round-btn[aria-pressed=true] { border-color: rgba(255, 150, 30, .75); background: #5a3208; color: var(--gold); }
+.round-btn:disabled { opacity: .5; cursor: progress; }
 
 /* --- INFO (info.php) --- */
 .card-head h2 small { color: var(--muted); font-size: 12px; font-weight: 400; text-transform: none; }
@@ -1036,3 +642,53 @@ body {
 .scan-overlay { position: fixed; inset: 0; z-index: 2000; max-width: none; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: rgba(16, 13, 11, .95); color: var(--gold); font-size: 20px; }
 .scan-overlay .phoenix { width: 90px; height: 76px; animation: offline-pulse 1.2s ease-in-out infinite; }
 @media (max-width: 600px) { .cube-card, .climate-grid .card { margin-bottom: 12px; } }
+
+/* =====================================================================
+   🧹 TÂCHES (task.php)
+   ===================================================================== */
+.house-card { margin-bottom: 18px; }
+.house-body { display: flex; align-items: center; gap: 24px; padding: 16px; }
+.house-score { flex: none; min-width: 120px; text-align: center; }
+.house-score small { color: #ff9a63; font-size: 12px; font-weight: 600; }
+.house-main { flex: 1; min-width: 0; }
+.goals { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
+.goals b { margin-right: 4px; color: var(--gold); font-size: 13px; }
+.goals .chip { white-space: normal; }
+.goals small { color: var(--muted); }
+.goal-done { opacity: .65; }
+.goal-done > span { text-decoration: line-through; }
+
+/* Couleur d'un score de propreté : barres, pastilles et chiffre */
+.level-good { --level: #7dc98f; --level-bar: linear-gradient(90deg, #3f7d4f, #7dc98f); }
+.level-mid { --level: #ffcb72; --level-bar: linear-gradient(90deg, #d98a12, #ffd06a); }
+.level-warn { --level: #ff9a4d; --level-bar: linear-gradient(90deg, #b8430c, var(--ember)); }
+.level-bad { --level: #ff8b78; --level-bar: linear-gradient(90deg, #b3261a, #ff5a3c); }
+.house-score .reading, .badge-level { color: var(--level); }
+.badge-level { background: none; border-color: currentColor; }
+[class*=level-] .gauge-bar div { background: var(--level-bar); }
+.gauge-debt { border-color: rgba(220, 75, 55, .75); background: repeating-linear-gradient(135deg, #1b1210 0 6px, #7d2419 6px 12px); }
+.room-gauge { padding: 12px 16px 4px; }
+
+.task .entry-main { flex: 1; }
+.task .gauge-bar { height: 5px; margin-top: 6px; }
+.task .entry-sub { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.task-stars { font-size: 10px; letter-spacing: -1px; line-height: 18px; }
+.task-actions { flex: none; display: flex; gap: 6px; }
+.task-done { border-color: rgba(85, 165, 105, .6); color: #8fd0a0; font-weight: 700; }
+.task-done:hover { background: rgba(85, 165, 105, .2); color: #b5e6c2; }
+.task-delete:hover { background: rgba(190, 75, 60, .25); }
+
+.task-dialog { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 0; overflow: auto; color: var(--text); }
+.task-dialog form { display: grid; gap: 14px; padding: 16px; }
+.task-dialog label { display: grid; gap: 5px; min-width: 0; color: var(--muted); font-size: 13px; }
+.task-dialog .field { width: 100%; min-height: 40px; font-size: 16px; color-scheme: dark; } /* 16px : sinon l'iPhone zoome */
+.task-dialog .field:not(select) { cursor: text; }
+.form-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: end; }
+.form-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.form-actions .device-btn { min-height: 40px; padding: 0 18px; }
+.btn-primary { background: #5a3208; }
+
+@media (max-width: 600px) {
+    .house-card { margin-bottom: 12px; }
+    .house-body { flex-direction: column; align-items: stretch; gap: 14px; }
+}

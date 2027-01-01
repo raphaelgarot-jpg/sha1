@@ -100,7 +100,7 @@ Daemons and pages communicate only through JSON files in `data/`:
 
 **Shared code.** PHP functions belong in `core/functions.php`, JS in `core/functions.js` and styles in `assets/css/style.css`; only values computed in PHP stay in `style=` attributes.
 
-**Pages.** Each page includes `header.php`, which loads `core/functions.php` and parses the house config into `$rooms`, and ends with `footer.php`. `startAutoRefresh()` re-fetches the whole page every 10 s and replaces the `innerHTML` of the first `.container`, so listeners and state attached to elements inside it are lost. The refresh pauses while `window.isTaskModalOpen` is true.
+**Pages.** Each page includes `header.php`, which loads `core/functions.php` and parses the house config into `$rooms`, and ends with `footer.php`. `startAutoRefresh()` re-fetches the whole page every 10 s and replaces the `innerHTML` of the first `.container`, so listeners and state attached to elements inside it are lost. The refresh pauses while the task `<dialog>` is open, a `.loading` order is being sent or a heating setpoint is being chosen (`isPageBusy()`).
 
 `header.php` emits HTML, so an AJAX handler that must return clean JSON has to run before the include. Every branch of `handle_device_action()` must emit JSON, because the JS reports an unparsable response as a failure. For MQTT, success only means the broker accepted the message, not that the device reacted.
 

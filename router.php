@@ -128,7 +128,7 @@ $group_info = [
                     <?php endif; ?>
                     <?php if (($d['zabbix']['ms'] ?? null) !== null): ?><span class="entry-sub" title="Temps de réponse"><i>⏱️</i> <?= $d['zabbix']['ms'] ?> ms</span><?php endif; ?>
                     <?php if ($d['status'] !== 'online'): ?>
-                        <button type="button" class="ack-btn" aria-pressed="<?= $d['acked'] ? 'true' : 'false' ?>" data-key="<?= htmlspecialchars(network_ack_key($d)) ?>" onclick="toggleNetworkAck(this)" title="<?= $d['acked'] ? "Annuler l'acquittement" : "Acquitter : je sais qu'il est hors ligne" ?>" aria-label="Acquitter <?= htmlspecialchars($d['name'] ?: $d['label']) ?>">✓</button>
+                        <button type="button" class="round-btn" aria-pressed="<?= $d['acked'] ? 'true' : 'false' ?>" data-key="<?= htmlspecialchars(network_ack_key($d)) ?>" onclick="toggleNetworkAck(this)" title="<?= $d['acked'] ? "Annuler l'acquittement" : "Acquitter : je sais qu'il est hors ligne" ?>" aria-label="Acquitter <?= htmlspecialchars($d['name'] ?: $d['label']) ?>">✓</button>
                     <?php endif; ?>
                 </div>
             </li>

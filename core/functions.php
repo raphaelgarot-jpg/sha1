@@ -653,14 +653,12 @@ function pick_daily_tasks($all_tasks) {
     $flat = [];
     foreach ($all_tasks as $room => $tasks) {
         foreach ($tasks as $id => $t) {
-            $days = (time() - $t['last_done']) / 86400;
             $flat[] = [
                 'room' => $room,
                 'id' => $id,
                 'label' => $t['label'],
                 'effort' => (int)$t['effort'],
-                'score' => round(100 * (1 - $days / max(1, (float)($t['freq'] ?? 1)))),
-                'days_elapsed' => $days
+                'score' => get_task_score($t)
             ];
         }
     }
@@ -691,12 +689,18 @@ function get_sensor_room($sensor_name) {
     return $rooms[$sensor_name] ?? $sensor_name;
 }
 
-/** Couleur d'un score de propreté */
-function get_task_status_color($score) {
-    if ($score <= 0) return 'var(--red)';
-    if ($score <= 25) return 'var(--orange)';
-    if ($score <= 50) return 'var(--yellow)';
-    return 'var(--green)';
+/** Propreté d'une tâche en % : 100 juste après, 0 à l'échéance, négatif en retard */
+function get_task_score(array $task) {
+    $days = max(0, (time() - $task['last_done']) / 86400);
+    return round(100 * (1 - $days / max(1, (float)($task['freq'] ?? 1))));
+}
+
+/** Classe CSS de la couleur d'un score de propreté */
+function get_task_level($score) {
+    if ($score <= 0) return 'level-bad';
+    if ($score <= 25) return 'level-warn';
+    if ($score <= 50) return 'level-mid';
+    return 'level-good';
 }
 
 /**
