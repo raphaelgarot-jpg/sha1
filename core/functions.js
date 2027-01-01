@@ -471,6 +471,12 @@ function clearBadge() {
     }
 }
 
+// Nom proposé à l'abonnement, d'après le navigateur
+function guessDeviceName() {
+    const ua = navigator.userAgent;
+    return ['iPhone', 'iPad', 'Android', 'Windows', 'Mac', 'Linux'].find(name => ua.includes(name)) || '';
+}
+
 async function subscribeUser() {
     const PUBLIC_VAPID_KEY = 'BHcrWpFdWmmKDpda9RjhkoMwKQUuF1cAKjgYmJM1QDWvAdPNs9FkhW99xvIMXsIK7xGGAac_l5yHkmiD2bAXaKg';
     try {
@@ -479,9 +485,12 @@ async function subscribeUser() {
             userVisibleOnly: true,
             applicationServerKey: urlBase64ToUint8Array(PUBLIC_VAPID_KEY)
         });
+        // Le nom permet de reconnaître l'appareil dans le journal ; Annuler garde celui déjà enregistré
+        const name = prompt('Nom de cet appareil (affiché dans le journal des notifications) :', localStorage.getItem('deviceName') || guessDeviceName());
+        if (name) localStorage.setItem('deviceName', name);
         const response = await fetch('scripts/save_sub.php', {
             method: 'POST',
-            body: JSON.stringify(subscription),
+            body: JSON.stringify({ ...subscription.toJSON(), name }),
             headers: { 'Content-Type': 'application/json' }
         });
         const result = await response.json();

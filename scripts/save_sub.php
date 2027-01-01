@@ -18,20 +18,29 @@ if ($new_sub && isset($new_sub['endpoint'])) {
         }
     }
 
+    // Nom choisi par l'utilisateur, affiché dans le journal des notifications
+    $name = is_string($new_sub['name'] ?? null) ? mb_substr(trim($new_sub['name']), 0, 40) : '';
+    unset($new_sub['name']);
+    if ($name !== '') $new_sub['name'] = $name;
+
     // Vérifier si l'appareil (endpoint) est déjà dans la liste
-    $exists = false;
-    foreach ($current_subs as $s) {
+    $exists = $renamed = false;
+    foreach ($current_subs as $i => $s) {
         if ($s['endpoint'] === $new_sub['endpoint']) {
             $exists = true;
+            if ($name !== '' && ($s['name'] ?? '') !== $name) {
+                $current_subs[$i]['name'] = $name;
+                $renamed = true;
+            }
             break;
         }
     }
 
     // Ajouter si c'est un nouveau device
-    if (!$exists) {
-        $current_subs[] = $new_sub;
-        if (file_put_contents($sub_file, json_encode($current_subs, JSON_PRETTY_PRINT))) {
-            echo json_encode(["status" => "ok", "message" => "Nouvel appareil enregistré !"]);
+    if (!$exists || $renamed) {
+        if (!$exists) $current_subs[] = $new_sub;
+        if (file_put_contents($sub_file, json_encode($current_subs, JSON_PRETTY_PRINT), LOCK_EX)) {
+            echo json_encode(["status" => "ok", "message" => $exists ? "Nom de l'appareil mis à jour." : "Nouvel appareil enregistré !"]);
         } else {
             echo json_encode(["status" => "error", "message" => "Impossible d'écrire dans devices.json"]);
         }

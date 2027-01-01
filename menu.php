@@ -23,6 +23,7 @@ $menu_pages = [
         <?php endforeach; ?>
         <hr>
         <button type="button" class="menu-item menu-accent" onclick="subscribeUser()"><span class="icon-tile" aria-hidden="true"><span>🔔</span></span>Notifications</button>
+        <a class="menu-item" href="notifications.php"<?= $menu_current === 'notifications.php' ? ' aria-current="page"' : '' ?>><span class="icon-tile" aria-hidden="true"><span>📜</span></span>Log notifications</a>
         <a class="menu-item" href="info.php"<?= $menu_current === 'info.php' ? ' aria-current="page"' : '' ?>><span class="icon-tile" aria-hidden="true"><span>ℹ️</span></span>Info</a>
         <button type="button" class="menu-item menu-danger" onclick="forcePurgeCache()"><span class="icon-tile" aria-hidden="true"><span>🧹</span></span>Vider cache S.H.A.</button>
         <hr>

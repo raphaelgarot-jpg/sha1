@@ -1799,24 +1799,43 @@ function get_flood_level($flood) {
     return [$class . ($late ? ' crue-perimee' : ''), $text, date('d/m/Y \à H:i', $flood['time']), $late];
 }
 
+/** Jour en toutes lettres : « Aujourd'hui », « Hier », « Demain », « Dimanche 3 janvier » */
+function format_day($time) {
+    $near = [date('Ymd', strtotime('yesterday')) => 'Hier', date('Ymd') => "Aujourd'hui", date('Ymd', strtotime('tomorrow')) => 'Demain'];
+    if (isset($near[date('Ymd', $time)])) return $near[date('Ymd', $time)];
+    $days = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+    $months = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    $number = (int)date('j', $time);
+    return $days[date('w', $time)] . ' ' . ($number === 1 ? '1er' : $number) . ' ' . $months[date('n', $time) - 1];
+}
+
 /** Date d'un événement : « Aujourd'hui à 18:30 », « Demain », « Dimanche 3 janvier », ou sa fin s'il a déjà commencé */
 function format_event_date(array $event) {
-    $day = function($time) {
-        if (date('Ymd', $time) === date('Ymd')) return "Aujourd'hui";
-        if (date('Ymd', $time) === date('Ymd', strtotime('tomorrow'))) return 'Demain';
-        $days = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
-        $months = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-        $number = (int)date('j', $time);
-        return $days[date('w', $time)] . ' ' . ($number === 1 ? '1er' : $number) . ' ' . $months[date('n', $time) - 1];
-    };
     // Une journée entière finit à minuit le lendemain
     $last = $event['all_day'] ? $event['end'] - 1 : $event['end'];
     if ($event['all_day']) {
-        if ($event['start'] > time() || date('Ymd', $event['start']) === date('Ymd', $last)) return $day($event['start']);
-        return date('Ymd', $last) === date('Ymd') ? "Jusqu'à ce soir" : "Jusqu'au " . lcfirst($day($last));
+        if ($event['start'] > time() || date('Ymd', $event['start']) === date('Ymd', $last)) return format_day($event['start']);
+        return date('Ymd', $last) === date('Ymd') ? "Jusqu'à ce soir" : "Jusqu'au " . lcfirst(format_day($last));
     }
-    if ($event['start'] > time()) return $day($event['start']) . ' à ' . date('H:i', $event['start']);
-    return "En cours, jusqu'" . (date('Ymd', $last) === date('Ymd') ? 'à ' . date('H:i', $last) : 'au ' . lcfirst($day($last)) . ' à ' . date('H:i', $last));
+    if ($event['start'] > time()) return format_day($event['start']) . ' à ' . date('H:i', $event['start']);
+    return "En cours, jusqu'" . (date('Ymd', $last) === date('Ymd') ? 'à ' . date('H:i', $last) : 'au ' . lcfirst(format_day($last)) . ' à ' . date('H:i', $last));
+}
+
+/** Notifications envoyées par sha_push.py, la dernière en premier, par jour : « Aujourd'hui » => [notification, …] */
+function get_notifications() {
+    $days = [];
+    foreach (array_reverse(read_data('notifications.json')) as $n) $days[format_day($n['time'])][] = $n;
+    return $days;
+}
+
+/** Nom d'un appareil du journal, ou son numéro et son service push s'il n'en a pas */
+function get_push_device_name(array $device) {
+    if (!empty($device['name'])) return $device['name'];
+    $services = ['apple.com' => 'Apple', 'mozilla.com' => 'Firefox', 'googleapis.com' => 'Google', 'windows.com' => 'Microsoft'];
+    foreach ($services as $domain => $label) {
+        if (str_ends_with($device['service'], $domain)) return "Appareil {$device['number']} ($label)";
+    }
+    return "Appareil {$device['number']}";
 }
 
 /** Prochains événements des agendas lus par agenda_fetch.py : [connecté, [[icône, titre, date], …], [avertissement, …]] */

@@ -491,6 +491,11 @@ body {
 .round-btn[aria-pressed=true] { border-color: rgba(255, 150, 30, .75); background: #5a3208; color: var(--gold); }
 .round-btn:disabled { opacity: .5; cursor: progress; }
 
+/* --- LOG NOTIFICATIONS (notifications.php) --- */
+.notif-list { grid-template-columns: minmax(0, 1fr); } /* une seule colonne : l'ordre chronologique reste lisible */
+.notif-list .chip-list { justify-content: flex-start; margin-top: 6px; }
+.notif-list .chip { white-space: normal; overflow-wrap: anywhere; }
+
 /* --- INFO (info.php) --- */
 .card-head h2 small { color: var(--muted); font-size: 12px; font-weight: 400; text-transform: none; }
 .entry > .dot { flex: none; }
