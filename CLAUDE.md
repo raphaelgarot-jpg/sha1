@@ -57,24 +57,24 @@ Changes to Python or system dependencies belong in `/opt/zabbix-docker/{apps,sha
 
 ## Architecture
 
-Daemons and pages communicate only through JSON files in `data/`:
+Daemons and pages communicate only through JSON files in `data/`. The home page also reads every file marked with *:
 
 | File | Writer | Readers |
 |---|---|---|
-| `sha_live.json` | `sha_cache_builder.py` | most pages, `sha_monitor.py` |
-| `sha_monitor_state_{wm,gs}.json` | `sha_monitor.py` | `strom.php` |
+| `sha_live.json` * | `sha_cache_builder.py` | most pages, `sha_monitor.py` |
+| `sha_monitor_state_{wm,gs}.json` * | `sha_monitor.py` | `strom.php` |
 | `sha_critical_state.json` | `sha_monitor.py` | itself, after a restart |
-| `heiz_cul_out.json` | CUL daemon | `heiz.php` |
+| `heiz_cul_out.json` * | CUL daemon | `heiz.php` |
 | `heiz_cmd.json` | `heiz.php` (via `handle_heating_action()`) | CUL daemon, which deletes it once read |
-| `daikin.json` | `daikin_daemon.py` | `heiz.php` |
+| `daikin.json` * | `daikin_daemon.py` | `heiz.php` |
 | `daikin_cmd_*.json` | `heiz.php` (via `queue_daikin_command()`), one file per command | `daikin_daemon.py`, which deletes them once read |
-| `weather.json` | `netatmo_fetch.py` | `weather.php`, `heiz.php`, `co2_check.php` |
-| `network_cache.json` | `get_network_raw()` | `router.php` |
-| `system_info.json` | `system_info.py` | `info.php` |
-| `network_seen.json` | `forget_absent_devices()` | `router.php` |
-| `network_ack.json` | `update_network_acks()` | `router.php` |
+| `weather.json` * | `netatmo_fetch.py` | `weather.php`, `heiz.php`, `co2_check.php` |
+| `network_cache.json` * | `get_network_raw()` | `router.php` |
+| `system_info.json` * | `system_info.py` | `info.php` |
+| `network_seen.json` * | `forget_absent_devices()` | `router.php` |
+| `network_ack.json` * | `update_network_acks()` | `router.php` |
 | `dimmer_states.json` | `handle_device_action()` | merged in by `get_sha_live_cache()` |
-| `tasks.json` | `handle_task_ajax_request()` | `task.php` |
+| `tasks.json` * | `handle_task_ajax_request()` | `task.php` |
 
 `tasks.json` is user data with no other source. Always go through `load_tasks()` / `save_tasks()` while holding the lock taken in `handle_task_ajax_request()`: they refuse to overwrite an unreadable file and keep copies in `data/tasks_backups/`. The others are caches or state.
 
@@ -97,6 +97,8 @@ Daemons and pages communicate only through JSON files in `data/`:
 **Network page.** `router.php` merges the OpenWrt routers (`ip_routeur_*` in `[System]`, the first being the DHCP server) with Zabbix, both read-only, using `[openwrt]` and `[zabbix]` in `app.conf`. The free-address counter needs the `dhcp` config readable by the `ashes` rpcd account on the main router, and shows `--` without it. Likewise the router cards need `system.info` (uptime, load, memory) on each router; OpenWrt does not report its number of processors, so `fetch_openwrt()` derives it from the chip name to turn the load into a percentage. Raw data is cached for 60 s. A device is online only on direct evidence (Wi-Fi association, recent MQTT message, Zabbix ping); a silent wired device stays "Statut inconnu", because the router cannot tell whether it is off. For the PCs and the Fire TV, a recent cache entry proves nothing, since the cache builder dates it at every pass: only the Zabbix ping counts. A device that no active Zabbix host matches is marked "Pas dans Zabbix". An absent device can be acknowledged (`network_ack.json`, by MAC, or by IP without one): it then moves to its own card, and the acknowledgement is dropped when the page next sees it online. This does not affect the push notifications of `sha_monitor.py`. Devices are matched to Zabbix hosts by IP. Routers remember devices long after they left, without a date, so `forget_absent_devices()` records when each MAC was last present and hides it after 7 days, unless Zabbix or `home_structure.conf` knows it. Without a DHCP lease, a silent device that has no name or no IPv4 address is hidden at once; a named one keeps the delay, because some present devices use a fixed IP and have no lease.
 
 **Info page.** `scripts/system_info.py` runs on the host as root, because it needs Docker, apt and the root SSH key for the NAS (read-only commands, port taken from `/etc/sha_backup.conf`). Each `[serveur_*]` section of `app.conf` (`nom`, `host`, `port`, `user`) adds a remote Debian or Ubuntu server read the same way. It compares installed versions with endoflife.date, GitHub and Debian, and looks up vulnerabilities in NVD, the Debian tracker, CISA KEV and Exploit-DB; a run takes over a minute because NVD limits requests. Orange means outdated, red means a known exploit. A source that does not answer must give "Non vérifié", never "À jour". Kernels are only checked against KEV, since nearly every kernel fix gets a CVE. Only product names go to the public sources.
+
+**Home page.** `index.php` shows every device twice, in a by-room and a by-function view. It has no logic of its own: the data (`get_switch_rooms()`, `get_shutter_rooms()`, `get_weather_rooms()`, `get_power_data()`, `get_climate_state()`, `group_network_devices()`...) and the rows (`render_*()`) come from `core/functions.php`, shared with the dedicated pages, so a fix there applies to both. Its orders go to `steckdose.php`, `heiz.php` and `scripts/sendst.php`; it has no endpoint. `setDeviceState()` in the JS updates all rows of a device. The chosen view and the cards unfolded on a phone are kept in `localStorage` and applied again after each refresh (`showHomeState()`). The house temperature averages only rooms with a thermostat, which leaves out the Véranda. The flood level is the Zabbix item `testhochwasser.sh["4"]`, fetched by `fetch_zabbix()` with the pings: it is the class of an NLWKN groundwater station, greyed when older than 24 h.
 
 **Shared code.** PHP functions belong in `core/functions.php`, JS in `core/functions.js` and styles in `assets/css/style.css`; only values computed in PHP stay in `style=` attributes.
 
@@ -123,10 +125,10 @@ type|ip|relay_or_mac|label|icon|options
 There is no shared parser: PHP pages and Python daemons each split these strings themselves, so a format change has to be made in all of them.
 
 Some house-specific rules live in code instead:
-- `strom.php` subtracts sub-device consumption by matching **label text** (e.g. `pc famille`), so renaming a device can break the energy totals. The text searched for must be lowercase, because labels go through `mb_strtolower()`.
+- `get_power_data()` in `core/functions.php` subtracts sub-device consumption by matching **label text** (e.g. `pc famille`), so renaming a device can break the energy totals. The text searched for must be lowercase, because labels go through `mb_strtolower()`.
 - `get_sensor_room()` in `core/functions.php` maps Netatmo, Govee and Tasmota sensor names to rooms.
 - Renaming a room also means renaming its key in `data/tasks.json`, and `task.php` puts `Maison` first by name. Card width comes from `wide_display` in the config, not from the name.
-- The Gaming scenario matches exact device labels, in both `SCENARIOS` (`core/functions.js`) and `steckdose.php`.
+- The Gaming scenario matches exact device labels, in both `SCENARIOS` (`core/functions.js`) and `render_gaming_button()` (`core/functions.php`).
 
 ## Access control
 

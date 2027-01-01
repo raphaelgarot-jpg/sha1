@@ -6,15 +6,10 @@
 :root {
     /* Palette des Cendres Éclaircie (Thème Pierre Ponce / Cendre de Bois) */
     --bg: #12110f;                  /* Noir de suie (Fond global) */
-    --card: #231c1b;                /* Charbon de bois doux pour le contraste des blocs */
-    --border: #5d5251;              /* Bordure cendre claire pour délimiter proprement */
     --header-bg: #2e2625;           /* Bandeau supérieur et inférieur plus affirmé */
 
     /* Couleurs d'accentuation (Le Feu Sacré) */
-    --accent: #ff4500;              /* Orange-Rouge incandescent */
-    --solar: #ffb300;               /* Or liquide / Production photovoltaïque */
     --green: #00e676;               /* Vert plasma / Appareils actifs */
-    --red: #ff1744;                 /* Rouge braise vive / Alertes et coupures */
     --orange: #ff9100;              /* Magma orange vif pour le menu */
 
     /* Nouveau design : en-tête, menu, pied de page et pages converties (.ember) */
@@ -29,10 +24,7 @@
 
     /* Typographie & Effets */
     --font-main: 'Segoe UI', system-ui, -apple-system, sans-serif;
-    --radius-lg: 20px;
-    --radius-md: 12px;
     --radius-sm: 8px;
-    --phoenix-glow: rgba(255, 69, 0, 0.15);
 }
 
 /* --- RÉINITIALISATION & BASE --- */
@@ -166,85 +158,6 @@ body {
 .menu-item.menu-setting:hover { background: none; color: #cfc4b9; }
 .menu-setting-name { flex: 1; }
 
-/* --- BANDEAU TUILES --- */
-.nav-tiles { 
-    display: grid; 
-    grid-template-columns: repeat(8, 1fr); 
-    gap: 12px; 
-    padding: 10px 0 20px; 
-}
-.tile {
-    background: var(--card); 
-    border: 1px solid var(--border); 
-    border-radius: var(--radius-md);
-    padding: 12px 8px; 
-    text-decoration: none; 
-    text-align: center; 
-    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-    aspect-ratio: 1/1; 
-    display: flex; 
-    flex-direction: column; 
-    align-items: center; 
-    justify-content: center;
-    box-shadow: 0 4px 10px rgba(0,0,0,0.15);
-}
-.tile:hover { 
-    border-color: var(--accent); 
-    transform: translateY(-4px); 
-    box-shadow: 0 6px 20px var(--phoenix-glow);
-}
-.tile-icon { font-size: 1.6rem; margin-bottom: 4px; }
-.tile-label { 
-    font-size: 0.55rem; 
-    font-weight: 900; 
-    text-transform: uppercase; 
-    color: #f7f5f5; 
-    letter-spacing: 1px; 
-}
-
-@media (min-width: 1001px) { .tile-icon { font-size: 2.5rem; } }
-
-/* --- GRILLE & CARTES PIÈCES --- */
-.room-grid { 
-    display: grid; 
-    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); 
-    gap: 20px; 
-}
-.room-card { 
-    background: var(--card); 
-    border: 1px solid var(--border); 
-    border-radius: var(--radius-lg); 
-    overflow: hidden; 
-    display: flex; 
-    flex-direction: column; 
-    box-shadow: 0 6px 15px rgba(0,0,0,0.2);
-    transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
-}
-.room-card:hover {
-    border-color: rgba(255, 69, 0, 0.3);
-    box-shadow: 0 10px 25px var(--phoenix-glow);
-}
-.room-card.wide { grid-column: span 2; }
-
-.room-head { 
-    display: flex; 
-    align-items: center; 
-    justify-content: space-between; 
-    padding: 15px 20px; 
-    border-bottom: 1px solid var(--border); 
-    background: #2d2423; 
-}
-.room-title { 
-    font-weight: 900; 
-    font-size: 1.0rem; 
-    text-transform: uppercase; 
-    letter-spacing: 1px; 
-    display: flex; 
-    align-items: center; 
-    gap: 15px; 
-}
-.room-title span { font-size: 1.4rem; }
-
 .badge { font-size: 0.75rem; padding: 4px 10px; border-radius: 20px; font-weight: bold; }
 
 /* --- FOOTER --- */
@@ -258,12 +171,7 @@ body {
 
 @media (max-width: 360px) { .footer-left .phoenix { display: none; } }
 /* --- RESPONSIVE DE BASE --- */
-@media (max-width: 1000px) { 
-    .nav-tiles { grid-template-columns: repeat(4, 1fr); } 
-    .room-card.wide { grid-column: span 1; } 
-}
 @media (max-width: 600px) { 
-    .nav-tiles { grid-template-columns: repeat(3, 1fr); } 
     .sha-header { grid-template-columns: auto 1fr; padding: 8px 14px; }
     .header-title { grid-column: 1; gap: 8px; font-size: 18px; }
     .burger { grid-column: 2; }
@@ -279,12 +187,6 @@ body {
         margin: 0 auto !important;
         width: 100% !important;
         max-width: 100% !important;
-    }
-
-    /* Neutralisation de la double largeur de l'Arbeitszimmer */
-    .room-card {
-        grid-column: span 1 !important;
-        width: 100% !important;
     }
 }
 
@@ -333,6 +235,9 @@ body {
 .device:last-child, .card-wide .device:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
 .device-icon { flex: none; width: 20px; text-align: center; font-size: 14px; filter: grayscale(1) brightness(.65); transition: filter .25s; }
 .device-name { flex: 1; overflow-wrap: anywhere; }
+/* Cycle d'une machine : la pastille passe à la ligne plutôt que d'écraser le nom */
+.device:has(> .badge) { flex-wrap: wrap; justify-content: flex-end; }
+.device:has(> .badge) .device-name { flex-basis: 110px; }
 .device.on { border-left-color: #3d6548; background: linear-gradient(90deg, rgba(85, 165, 105, .05), transparent 60%); }
 .device.on .device-icon { filter: var(--tint) drop-shadow(0 0 5px rgba(255, 170, 40, .7)); }
 .device.wait { border-left-color: var(--ember); background: linear-gradient(90deg, rgba(255, 98, 20, .24), transparent 75%); }
@@ -502,15 +407,6 @@ body {
     .probe-row { flex-wrap: wrap; justify-content: flex-end; gap: 2px 9px; }
     .probe-name { flex: 1 0 auto; } /* passe sur sa propre ligne si tout ne tient pas */
 }
-
-/* --- ACCUEIL --- */
-.index-intro { margin-bottom: 30px; }
-.index-intro h2 { font-size: 0.8rem; letter-spacing: 2px; color: var(--text-ash); text-transform: uppercase; opacity: 0.8; }
-.room-title span.index-icon { margin-right: 10px; }
-.badge.index-temp { background: rgba(0, 230, 118, 0.08); color: var(--green); border: 1px solid rgba(0, 230, 118, 0.2); }
-.room-body.index-body { padding: 20px; min-height: 100px; display: flex; align-items: center; justify-content: center; }
-.index-count { text-align: center; color: var(--text-ash); }
-.index-count div { font-size: 0.6rem; font-weight: 900; text-transform: uppercase; letter-spacing: 1px; opacity: 0.7; }
 
 /* =====================================================================
    ⚡ ÉLECTRICITÉ (strom.php)
@@ -692,3 +588,141 @@ body {
     .house-card { margin-bottom: 12px; }
     .house-body { flex-direction: column; align-items: stretch; gap: 14px; }
 }
+
+/* =====================================================================
+   🏠 ACCUEIL (index.php) : tout sur une page, rangé par pièce ou par fonction
+   ===================================================================== */
+.ember.home { max-width: 1360px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.home .action-grid { margin: 0; }
+.power-split { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); }
+.power-split .counter + .counter { border-left: 1px solid var(--line); }
+.home-actions { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: center; }
+/* Les pièces ont des hauteurs très différentes : colonnes de texte plutôt qu'une grille */
+.home-rooms { columns: 3; column-gap: 18px; }
+.home-rooms .card { break-inside: avoid; margin-bottom: 18px; }
+.part + .part { border-top: 1px solid var(--line); }
+.part-air { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
+.part-air .reading { font-size: 36px; }
+.part-air .reading span { font-size: 15px; }
+.part-air .chip-list { justify-content: flex-start; }
+.part .probe-list { padding-left: 16px; border-top: 1px solid var(--line); }
+.home .device .switch { order: 3; }
+.climate-row .device-power { order: 2; white-space: nowrap; }
+.climate-row .device-power small { display: inline; }
+.room-big { display: grid; grid-template-columns: 1fr 2fr; }
+.room-big > div + div { border-left: 1px solid var(--line); }
+.room-big .part-devices .device-list { display: grid; grid-template-columns: 1fr 1fr; }
+.room-big .part-devices { border-top: 0; }
+@media (max-width: 1100px) { .home-rooms { columns: 2; } .room-big { grid-template-columns: 1fr 1.3fr; } .room-big .part-devices .device-list { grid-template-columns: 1fr; } }
+@media (max-width: 760px) {
+    .ember.home { gap: 12px; }
+    .room-big { grid-template-columns: minmax(0, 1fr); }
+    .room-big > div + div { border-left: 0; border-top: 1px solid var(--line); }
+    .home-rooms { columns: 1; }
+    .home-rooms .card { margin-bottom: 12px; }
+    .home .home-actions { grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch; }
+}
+/* Pièces repliables, sur téléphone seulement ; l'état est porté par aria-expanded */
+.room-toggle { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-transform: inherit; text-align: left; }
+.badge-temp { display: none; }
+@media (max-width: 760px) {
+    .room-head-bar { position: relative; min-height: 56px; }
+    .room-head-bar .badge { padding-inline: 8px; }
+    .badge-temp { display: inline-block; color: var(--text); background: rgba(0, 0, 0, .22); border-color: var(--line); }
+    .room-toggle { cursor: pointer; }
+    .room-toggle::before { content: ""; position: absolute; inset: 0; } /* tout l'en-tête est cliquable */
+    .room-head-bar::after { content: ""; flex: none; width: 8px; height: 8px; margin: 0 3px 4px 2px; border: solid var(--gold); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s; }
+    .room-head-bar:has([aria-expanded=true])::after { transform: translateY(4px) rotate(-135deg); }
+    .room-head-bar:has([aria-expanded=false]) { border-bottom: 0; }
+    .room-head-bar:has([aria-expanded=false]) + .room-content { display: none; }
+}
+/* Liens vers toutes les pages */
+.home-nav { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px; }
+.home-nav a { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; color: inherit; text-align: center; text-decoration: none; transition: border-color .25s, box-shadow .25s; }
+.home-nav a:hover { border-color: var(--gold); box-shadow: 0 0 18px rgba(255, 140, 30, .28); }
+.home-nav a[href$="steckdose.php"] .icon-tile span { filter: brightness(2.2) var(--tint); } /* emoji 🔌 trop sombre sinon */
+.home-nav .name { display: block; font-size: min(15px, 1.6vw); font-weight: 650; }
+@media (max-width: 760px) {
+    .home-nav { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .home-nav .name { font-size: min(13.5px, 2.95vw); }
+}
+/* Tableau de bord : l'essentiel de toutes les pages */
+.dash-figures { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+.dash-figures > div { padding: 16px 8px 14px; text-align: center; }
+.dash-figures > div + div { border-left: 1px solid var(--line); }
+.dash-figures small { display: block; margin-top: 7px; color: var(--muted); font-size: 13px; }
+.dash-figures .reading { font-size: 34px; }
+.dash-figures .reading span { font-size: 15px; }
+.dash-cols { display: grid; grid-template-columns: 1.15fr 1fr 1fr; }
+.dash-cols > div { padding: 14px 16px 10px; min-width: 0; }
+.dash-cols > div + div { border-left: 1px solid var(--line); }
+.dash-cols h3 { margin: 0 0 6px; font-size: 14px; font-weight: 650; color: var(--gold); }
+.dash-list { list-style: none; margin: 0; padding: 0; }
+.dash-list li { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 4px 0; }
+.dash-list li + li { border-top: 1px solid var(--line); }
+.dash-list .dot { flex: none; }
+.dash-list .what { flex: 1; min-width: 0; }
+.dash-list .what small { display: block; color: var(--muted); font-size: 12.5px; }
+.dash-list b { flex: none; font-weight: 650; }
+.dash-cols .gauge { padding: 5px 0; }
+.dash-cols .gauge-bar { height: 7px; }
+/* Tablette : quatre cases par rangée, la dernière (niveau de crue) en prend deux */
+@media (min-width: 761px) and (max-width: 1000px) {
+    .dash-figures { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .dash-figures > :nth-child(5) { border-left: 0; }
+    .dash-figures > :nth-child(n+5) { border-top: 1px solid var(--line); }
+    .dash-figures > .dash-word { grid-column: span 2; }
+}
+@media (max-width: 900px) { .dash-cols { grid-template-columns: minmax(0, 1fr); } .dash-cols > div + div { border-left: 0; border-top: 1px solid var(--line); } }
+@media (max-width: 760px) {
+    .dash-figures { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .dash-figures > div { padding: 12px 4px 10px; }
+    .dash-figures > :nth-child(4) { border-left: 0; }
+    .dash-figures > :nth-child(n+4) { border-top: 1px solid var(--line); }
+    .dash-figures .reading { font-size: min(27px, 7vw); }
+    .dash-figures small { font-size: min(13px, 3.4vw); }
+}
+/* Choix du rangement : par pièce ou par fonction */
+.view-switch { display: inline-flex; padding: 3px; border: 1px solid var(--edge); border-radius: 24px; background: rgba(33, 29, 26, .88); }
+.view-switch button { min-height: 36px; padding: 0 16px; border: 0; border-radius: 20px; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; touch-action: manipulation; transition: background .2s, color .2s; }
+.view-switch button:hover { color: var(--text); }
+.view-switch button[aria-pressed=true] { background: #5a3208; color: var(--gold); box-shadow: 0 0 10px rgba(255, 130, 20, .3); }
+.view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+/* Le choix est posé sur <html> par functions.js */
+html[data-view=fonction] .view-piece, html:not([data-view=fonction]) .view-fonction { display: none; }
+.view .home-rooms { margin-bottom: -18px; }
+.fn-body { columns: 3; column-gap: 0; column-rule: 1px solid var(--line); }
+.fn-room { break-inside: avoid; padding-bottom: 8px; }
+.fn-room h3 { display: flex; gap: 8px; margin: 0; padding: 13px 16px 5px; font-size: 14px; font-weight: 650; color: #ffcb72; }
+.fn-room h3 span { filter: var(--tint); }
+.fn-room h3 b { margin-left: auto; color: var(--gold); }
+.fn-room .part-air { padding-block: 6px 10px; }
+@media (max-width: 1100px) { .fn-body { columns: 2; } }
+@media (max-width: 760px) {
+    .view { gap: 12px; }
+    .view .home-rooms { margin-bottom: -12px; }
+    .fn-body { columns: 1; }
+    .fn-room + .fn-room { border-top: 1px solid var(--line); }
+    .view-switch { flex-direction: column; border-radius: 14px; }
+    .view-switch button { flex: 1; border-radius: 11px; }
+}
+/* Météo générale et consommation totale, en tête de leur carte dans la vue par fonction */
+.fn-lead { border-bottom: 1px solid var(--line); background: rgba(0, 0, 0, .16); }
+.fn-lead h3 { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 16px 0; font-size: 14px; font-weight: 650; color: #ffcb72; }
+.home-actions i { font-style: normal; filter: var(--tint); }
+.fn-lead h3 .device-btn { margin-left: auto; }
+/* Case dont la valeur est un mot : niveau de crue */
+.dash-word .reading { display: grid; align-items: center; height: 34px; font-size: 25px; color: var(--level); }
+@media (max-width: 760px) { .dash-figures > .dash-word { grid-column: 1 / -1; border-left: 0; } .dash-word .reading { height: 27px; font-size: 24px; } }
+.dash-figures .dash-date { margin-top: 2px; font-size: 11.5px; }
+/* Niveau de crue : bas, normal, haut, très haut ; gris si la valeur est inconnue */
+.dash-word { --level: var(--muted); }
+.crue-bas { --level: #8fb8e0; }
+.crue-normal { --level: #7dc98f; }
+.crue-haut { --level: #ff9a4d; background: rgba(255, 98, 20, .12); }
+.crue-tres-haut { --level: #ff8b78; background: rgba(200, 50, 35, .26); box-shadow: inset 0 3px #ff5a3c; }
+/* Donnée de plus de 24 h : tout est grisé, quel que soit le niveau */
+.dash-word.crue-perimee { --level: #8b827a; background: none; box-shadow: none; }
+.crue-perimee .reading { opacity: .65; }
+.dash-level { color: var(--level); }
+.dash-figures .crue-perimee .dash-date { color: #ff9a63; }

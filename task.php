@@ -10,50 +10,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 $all_tasks = load_tasks($tasks_file); // null : fichier illisible
 $tasks_by_room = $all_tasks ?? [];
 
-// Objectifs du jour : choisis une fois par jour, puis gardés
-$daily_file = __DIR__ . '/data/daily_tasks_cache.json';
-$daily = json_decode((string)@file_get_contents($daily_file), true);
-$picked = ($daily['date'] ?? '') === date('Y-m-d') ? ($daily['tasks'] ?? []) : [];
-if (!$picked && ($picked = pick_daily_tasks($tasks_by_room))) {
-    file_put_contents($daily_file, json_encode(['date' => date('Y-m-d'), 'tasks' => $picked], JSON_PRETTY_PRINT));
-}
-// Faits si la tâche a été validée aujourd'hui ; les tâches supprimées disparaissent
-$goals = [];
-foreach ($picked as $goal) {
-    $t = $tasks_by_room[$goal['room']][$goal['id']] ?? null;
-    if ($t !== null) $goals[] = ['label' => $t['label'], 'room' => $goal['room'], 'done' => $t['last_done'] >= strtotime('today')];
-}
+$goals = get_daily_goals($tasks_by_room);
 $goals_done = count(array_filter($goals, fn($g) => $g['done']));
 
 include("header.php");
 
-// Score d'une pièce et de la maison : moyenne des tâches, pondérée par leur effort
-$average = fn($sum, $effort) => $effort > 0 ? round($sum / $effort) : 100;
 $cards = [];
-$total = ['sum' => 0, 'effort' => 0];
+$house_tasks = [];
 foreach ($rooms as $name => $data) {
     if ($name === 'System' || $name === 'Defaults') continue;
     $tasks = $tasks_by_room[$name] ?? [];
-    $sum = $effort_sum = 0;
     foreach ($tasks as &$t) {
         $t['effort'] = max(1, min(5, (int)($t['effort'] ?? 1)));
         $t['score'] = get_task_score($t);
-        // Une tâche très en retard compte au pire pour -100 % ; le tri utilise le score réel
-        $sum += max(-100, $t['score']) * $t['effort'];
-        $effort_sum += $t['effort'];
     }
     unset($t);
     uasort($tasks, fn($a, $b) => [$a['score'], $a['effort']] <=> [$b['score'], $b['effort']]);
-    $total['sum'] += $sum;
-    $total['effort'] += $effort_sum;
-    $cards[$name] = ['icon' => $data['icon'] ?? '🏠', 'wide' => !empty($data['wide_display']), 'score' => $average($sum, $effort_sum), 'tasks' => $tasks];
+    array_push($house_tasks, ...array_values($tasks));
+    $cards[$name] = ['icon' => $data['icon'] ?? '🏠', 'wide' => !empty($data['wide_display']), 'score' => get_cleanliness($tasks), 'tasks' => $tasks];
 }
 // Maison en premier, puis les pièces qui ont le plus de tâches
 uksort($cards, fn($a, $b) => [$b === 'Maison', count($cards[$b]['tasks'])] <=> [$a === 'Maison', count($cards[$a]['tasks'])]);
 
-$house_score = $average($total['sum'], $total['effort']);
+$house_score = get_cleanliness($house_tasks);
 $units = ['d' => 'j', 'w' => 'sem', 'm' => 'mois'];
-$text = fn($value) => htmlspecialchars((string)$value, ENT_QUOTES);
 /** Barre de propreté ; hachurée en dessous de 0 % */
 $bar = fn($score) => '<div class="gauge-bar' . ($score < 0 ? ' gauge-debt' : '') . '"><div style="width: ' . max(0, min(100, $score)) . '%;"></div></div>';
 ?>
@@ -77,7 +57,7 @@ $bar = fn($score) => '<div class="gauge-bar' . ($score < 0 ? ' gauge-debt' : '')
                 <div class="goals">
                     <b><?= $goals_done === count($goals) ? '🎉 Objectifs du jour terminés !' : "🎯 Objectifs du jour ($goals_done/" . count($goals) . ')' ?></b>
                     <?php foreach ($goals as $goal): ?>
-                    <span class="chip<?= $goal['done'] ? ' goal-done' : '' ?>"><?= $goal['done'] ? '✅ ' : '' ?><span><?= $text($goal['label']) ?></span> <small><?= $text($goal['room']) ?></small></span>
+                    <span class="chip<?= $goal['done'] ? ' goal-done' : '' ?>"><?= $goal['done'] ? '✅ ' : '' ?><span><?= esc($goal['label']) ?></span> <small><?= esc($goal['room']) ?></small></span>
                     <?php endforeach; ?>
                 </div>
                 <?php endif; ?>
@@ -87,12 +67,12 @@ $bar = fn($score) => '<div class="gauge-bar' . ($score < 0 ? ' gauge-debt' : '')
 
     <div class="card-grid">
         <?php foreach ($cards as $name => $card): ?>
-        <section class="card<?= $card['wide'] ? ' card-wide' : '' ?>" data-room="<?= $text($name) ?>">
+        <section class="card<?= $card['wide'] ? ' card-wide' : '' ?>" data-room="<?= esc($name) ?>">
             <div class="<?= get_task_level($card['score']) ?>">
                 <div class="card-head">
-                    <span class="icon-tile" aria-hidden="true"><span><?= $card['icon'] ?></span></span><h2><?= $text($name) ?></h2>
+                    <span class="icon-tile" aria-hidden="true"><span><?= $card['icon'] ?></span></span><h2><?= esc($name) ?></h2>
                     <span class="badge badge-ember badge-level"><?= $card['score'] ?> %</span>
-                    <button type="button" class="round-btn" onclick="promptNewTask(this)" title="Nouvelle tâche" aria-label="Nouvelle tâche : <?= $text($name) ?>">+</button>
+                    <button type="button" class="round-btn" onclick="promptNewTask(this)" title="Nouvelle tâche" aria-label="Nouvelle tâche : <?= esc($name) ?>">+</button>
                 </div>
                 <div class="room-gauge"><?= $bar($card['score']) ?></div>
             </div>
@@ -101,13 +81,13 @@ $bar = fn($score) => '<div class="gauge-bar' . ($score < 0 ? ' gauge-debt' : '')
                     $freq = $t['freq_value'] ?? $t['freq'] ?? 1;
                     $unit = isset($units[$t['freq_unit'] ?? '']) ? $t['freq_unit'] : 'd';
                     $comment = $t['comment'] ?? '';
-                    $label = $text($t['label']);
+                    $label = esc($t['label']);
                 ?>
-                <li class="entry task <?= get_task_level($t['score']) ?>" data-id="<?= $text($id) ?>" data-label="<?= $label ?>" data-effort="<?= $t['effort'] ?>" data-freq="<?= $text($freq) ?>" data-unit="<?= $unit ?>" data-comment="<?= $text($comment) ?>" data-last-done="<?= (int)$t['last_done'] ?>">
+                <li class="entry task <?= get_task_level($t['score']) ?>" data-id="<?= esc($id) ?>" data-label="<?= $label ?>" data-effort="<?= $t['effort'] ?>" data-freq="<?= esc($freq) ?>" data-unit="<?= $unit ?>" data-comment="<?= esc($comment) ?>" data-last-done="<?= (int)$t['last_done'] ?>">
                     <div class="entry-main">
                         <div class="entry-name"><?= $label ?></div>
-                        <?php if ($comment !== ''): ?><div class="entry-label">💬 <?= $text($comment) ?></div><?php endif; ?>
-                        <div class="entry-sub"><i class="task-stars" role="img" aria-label="Effort <?= $t['effort'] ?> sur 5"><?= str_repeat('⭐', $t['effort']) ?></i> <span title="Fréquence"><i>🔄</i> <?= $text($freq) . ' ' . $units[$unit] ?></span> <span title="Temps depuis la dernière fois"><i>⌛</i> <?= round((time() - $t['last_done']) / 86400, 1) ?> j</span></div>
+                        <?php if ($comment !== ''): ?><div class="entry-label">💬 <?= esc($comment) ?></div><?php endif; ?>
+                        <div class="entry-sub"><i class="task-stars" role="img" aria-label="Effort <?= $t['effort'] ?> sur 5"><?= str_repeat('⭐', $t['effort']) ?></i> <span title="Fréquence"><i>🔄</i> <?= esc($freq) . ' ' . $units[$unit] ?></span> <span title="Temps depuis la dernière fois"><i>⌛</i> <?= round((time() - $t['last_done']) / 86400, 1) ?> j</span></div>
                         <?= $bar($t['score']) ?>
                     </div>
                     <div class="task-actions">

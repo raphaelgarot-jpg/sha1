@@ -6,30 +6,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') handle_network_ack_request($_POST);
 
 include("header.php");
 
-// Routeurs déclarés dans [System] ; le premier est le principal (DHCP)
-$router_ips = [];
-foreach ($rooms['System'] ?? [] as $key => $value) {
-    if (strpos($key, 'ip_routeur_') === 0 && filter_var($value, FILTER_VALIDATE_IP)) $router_ips[] = $value;
-}
-
+$router_ips = get_router_ips($rooms);
 $network = get_network_raw($router_ips, $rooms['System']['ip_Serveur_1'] ?? '');
 $devices = build_network_devices($network, $rooms, get_sha_live_cache()['devices'] ?? []);
 $devices = forget_absent_devices($devices);
 
 $free_ips = count_free_ips($network, $devices);
-$acks = get_network_acks($devices);
+$groups = group_network_devices($devices, $router_ips);
 
-// acked : absents acquittés, sortis des cartes « Hors ligne » et « Statut inconnu »
-$groups = ['offline' => [], 'online' => [], 'unknown' => [], 'acked' => []];
 $names_by_ip = [];
-$router_devices = [];
+$router_devices = []; // les routeurs ont leur propre carte en haut de la page
 foreach ($devices as $d) {
     foreach ($d['ips'] as $ip) $names_by_ip[$ip] = $d['name'];
-    // Les routeurs ont déjà leur propre carte en haut de la page
-    $own_ips = array_intersect($d['ips'], $router_ips);
-    foreach ($own_ips as $ip) $router_devices[$ip] = $d;
-    $d['acked'] = $acks[network_ack_key($d)] ?? null;
-    if (!$own_ips) $groups[$d['acked'] ? 'acked' : $d['status']][] = $d;
+    foreach (array_intersect($d['ips'], $router_ips) as $ip) $router_devices[$ip] = $d;
 }
 $critical_icon = '<i title="Appareil critique : notification s\'il passe hors ligne">⚡</i> ';
 // Si Zabbix ne répond pas, tous les appareils sembleraient en manquer

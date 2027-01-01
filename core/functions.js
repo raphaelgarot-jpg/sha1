@@ -33,6 +33,7 @@ function refreshContainer() {
             if (newContainer && currentContainer) {
                 currentContainer.innerHTML = newContainer.innerHTML;
                 applyExpectedStates();
+                showHomeState();
             }
         })
         .catch(error => {
@@ -55,6 +56,13 @@ const deviceKey = btn => btn.getAttribute('data-ip') + '|' + btn.getAttribute('d
 function expectDeviceState(btn, state) {
     const delay = btn.getAttribute('data-type') === 'pc' ? EXPECTED_PC_STATE_MS : EXPECTED_STATE_MS;
     expectedStates.set(deviceKey(btn), { state, until: Date.now() + delay });
+}
+
+// L'accueil montre le même appareil deux fois (par pièce et par fonction) : toutes ses lignes suivent
+function setDeviceState(btn, state) {
+    document.querySelectorAll('.switch[data-state]').forEach(b => {
+        if (deviceKey(b) === deviceKey(btn)) updateDeviceUI(b, b.closest('.device'), state);
+    });
 }
 
 // Après chaque refresh : le HTML reçu peut encore contenir l'ancien état
@@ -85,7 +93,6 @@ function initDeviceToggles() {
         var mqtt_name = btn.getAttribute('data-mqtt') || '';  
 
         var nextAction = (currentState === 'ON') ? 'OFF' : 'ON';
-        var devRow = btn.closest('.device');
 
         if (nextAction === 'OFF') {
             var confirmCut = confirm("⚠️ Sécurité A.S.H.E.S. : veux-tu vraiment ÉTEINDRE « " + label + " » ?");
@@ -93,7 +100,7 @@ function initDeviceToggles() {
         }
 
         expectDeviceState(btn, nextAction);
-        updateDeviceUI(btn, devRow, nextAction);
+        setDeviceState(btn, nextAction);
         btn.disabled = true;
 
         var formData = new FormData();
@@ -124,10 +131,10 @@ function initDeviceToggles() {
             }
 
             if (data.success) {
-                updateDeviceUI(btn, devRow, data.new_state || nextAction);
+                setDeviceState(btn, data.new_state || nextAction);
             } else {
                 expectedStates.delete(deviceKey(btn));
-                updateDeviceUI(btn, devRow, currentState);
+                setDeviceState(btn, currentState);
                 alert("❌ Échec : " + (data.message || "Erreur de communication."));
             }
         })
@@ -135,7 +142,7 @@ function initDeviceToggles() {
             btn.disabled = false;
             // Résultat inconnu : on revient à l'état d'avant le clic, le refresh de 10s fera foi
             expectedStates.delete(deviceKey(btn));
-            updateDeviceUI(btn, devRow, currentState);
+            setDeviceState(btn, currentState);
             alert("❌ Échec : " + error.message);
         });
     });
@@ -145,7 +152,7 @@ function initDeviceToggles() {
 // SCÉNARIOS (BOUTONS GROUPÉS DE STECKDOSEN)
 // ==========================================
 // Les noms doivent correspondre aux labels de home_structure.conf ; wait est en secondes.
-// marker : appareil dont l'état indique si le scénario est actif (repris dans steckdose.php)
+// marker : appareil dont l'état indique si le scénario est actif (repris dans render_gaming_button())
 const SCENARIOS = {
     gaming: {
         marker: 'Lumière gaming Raf',
@@ -212,7 +219,7 @@ async function runScenario(name) {
             const current = findBtn(step.label);
             if (current) {
                 expectDeviceState(current, step.action);
-                updateDeviceUI(current, current.closest('.device'), step.action);
+                setDeviceState(current, step.action);
             }
         } catch (err) {
             // Un appareil en panne ne bloque pas la suite du scénario
@@ -236,11 +243,11 @@ function updateDeviceUI(btn, devRow, state) {
     updateRoomBadge(devRow.closest('.card'));
 }
 
-// Mêmes textes que le rendu PHP de steckdose.php
+// Mêmes textes que render_active_badge()
 function updateRoomBadge(card) {
     const count = card.querySelectorAll('.device.on').length;
-    const badge = card.querySelector('.badge');
-    if (!badge) return; // heiz.php
+    const badge = card.querySelector('.badge-active');
+    if (!badge) return; // heiz.php, cartes des pièces de l'accueil
     badge.textContent = count ? `🔥 ${count} ${count > 1 ? 'actifs' : 'actif'}` : 'Inactif';
     badge.classList.toggle('badge-none', !count);
 }
@@ -609,9 +616,45 @@ function forcePurgeCache() {
 }
 
 // ==========================================
+// ACCUEIL : RANGEMENT ET CARTES REPLIABLES
+// ==========================================
+// Choix mémorisés sur chaque appareil. Le rangement est posé sur <html> dès maintenant, avant
+// l'affichage, et survit aux refresh ; les cartes ne se replient que sur téléphone (voir le CSS).
+const HOME_VIEW_KEY = 'ashes-rangement', HOME_OPEN_KEY = 'ashes-pieces-ouvertes';
+document.documentElement.dataset.view = localStorage.getItem(HOME_VIEW_KEY) === 'fonction' ? 'fonction' : 'piece';
+
+function getOpenCards() {
+    try { return new Set(JSON.parse(localStorage.getItem(HOME_OPEN_KEY)) || []); } catch { return new Set(); }
+}
+
+// Au chargement et après chaque refresh
+function showHomeState() {
+    const open = getOpenCards(), view = document.documentElement.dataset.view;
+    document.querySelectorAll('.room-toggle').forEach(b => b.setAttribute('aria-expanded', open.has(b.textContent)));
+    document.querySelectorAll('.view-switch button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === view));
+}
+
+function initHome() {
+    showHomeState();
+    document.addEventListener('click', e => {
+        const toggle = e.target.closest('.room-toggle'), choice = e.target.closest('.view-switch button');
+        if (toggle) {
+            const open = getOpenCards(), name = toggle.textContent;
+            open.has(name) ? open.delete(name) : open.add(name);
+            localStorage.setItem(HOME_OPEN_KEY, JSON.stringify([...open]));
+        } else if (choice) {
+            document.documentElement.dataset.view = choice.dataset.view;
+            localStorage.setItem(HOME_VIEW_KEY, choice.dataset.view);
+        } else return;
+        showHomeState();
+    });
+}
+
+// ==========================================
 // AMORÇAGE
 // ==========================================
 document.addEventListener("DOMContentLoaded", initDeviceToggles);
 document.addEventListener("DOMContentLoaded", startAutoRefresh);
 document.addEventListener("DOMContentLoaded", initMenu);
 document.addEventListener("DOMContentLoaded", initEmbers);
+document.addEventListener("DOMContentLoaded", initHome);

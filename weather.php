@@ -1,349 +1,42 @@
 <?php
 include("header.php");
 
-// --- 1. LECTURE DES COORDONNÉES DEPUIS CONFIG/APP.CONF ---
-$app_conf_path = __DIR__ . '/config/app.conf';
-$lat = null;
-$lon = null;
-
-if (file_exists($app_conf_path)) {
-    $app_config = parse_ini_file($app_conf_path, true);
-    if (isset($app_config['location'])) {
-        if (!empty($app_config['location']['lat'])) {
-            $lat = trim($app_config['location']['lat'], '"\' ');
-        }
-        if (!empty($app_config['location']['lon'])) {
-            $lon = trim($app_config['location']['lon'], '"\' ');
-        }
-    }
-}
-
-// Fallback de sécurité (Hamburg)
-$lat = $lat ?? 53.5500;
-$lon = $lon ?? 10.0000;
-
-// --- 2. GESTION DU CACHE FILE LOCALE (OPEN-METEO 15 MIN) ---
-$cache_file = __DIR__ . '/data/openmeteo_cache.json';
-$cache_ttl  = 900; // 15 minutes
-$cloud_raw  = false;
-
-// Après un échec, on attend 2 minutes avant de réessayer pour ne pas ralentir chaque affichage
-$fail_file  = __DIR__ . '/data/openmeteo_fail';
-$recent_fail = file_exists($fail_file) && (time() - filemtime($fail_file)) < 120;
-
-if (!$recent_fail && (!file_exists($cache_file) || (time() - filemtime($cache_file)) > $cache_ttl)) {
-    $open_meteo_url = "https://api.open-meteo.com/v1/forecast?latitude={$lat}&longitude={$lon}&current_weather=true&hourly=temperature_2m,relative_humidity_2m,weathercode&timezone=Europe%2FBerlin&forecast_days=2";
-    $ctx = stream_context_create(['http' => ['timeout' => 3]]);
-    $fetched_data = @file_get_contents($open_meteo_url, false, $ctx);
-    
-    if ($fetched_data) {
-        $cloud_raw = $fetched_data;
-        @file_put_contents($cache_file, $fetched_data);
-    } else {
-        @file_put_contents($fail_file, '');
-    }
-}
-
-if (!$cloud_raw && file_exists($cache_file)) {
-    $cloud_raw = @file_get_contents($cache_file);
-}
-
-$api_data = $cloud_raw ? json_decode($cloud_raw, true) : [];
-
-$cloud_temp = isset($api_data['current_weather']['temperature']) ? number_format($api_data['current_weather']['temperature'], 1, '.', '') : '--';
-$cloud_wind = isset($api_data['current_weather']['windspeed']) ? round($api_data['current_weather']['windspeed'], 1) : '--';
-$cloud_code = $api_data['current_weather']['weathercode'] ?? null;
-
-$cloud_age = isset($api_data['current_weather']['time'])
-    ? format_age((new DateTime($api_data['current_weather']['time'], new DateTimeZone('Europe/Berlin')))->getTimestamp())
-    : null;
-
-$current_hour = (int)date('H');
-$cloud_hum    = isset($api_data['hourly']['relative_humidity_2m'][$current_hour]) ? $api_data['hourly']['relative_humidity_2m'][$current_hour] : '--';
-
-$wmo_info = get_wmo_weather_info($cloud_code);
-
-// --- 3. RÉCUPÉRATION DES DONNÉES LOCALES (NETATMO) ---
-$weather_file = __DIR__ . '/data/weather.json';
-$weather_json = file_exists($weather_file) ? json_decode(@file_get_contents($weather_file), true) : [];
-$all_sensors = [];
-
-if (is_array($weather_json)) {
-    foreach ($weather_json as $mod) {
-        $raw_name = $mod['name'] ?? '';
-        if ($raw_name === 'Regenwasser') continue;
-
-        $mod['display_name'] = get_sensor_room($raw_name);
-        $mod['sensor_label'] = 'Netatmo';
-        $mod['stale'] = format_age($mod['time'] ?? filemtime($weather_file));
-        if (isset($mod['temp']) && is_numeric($mod['temp'])) {
-            $mod['temp'] = (float)$mod['temp'];
-        }
-        $all_sensors[] = $mod;
-    }
-}
-
-// --- 4. INTÉGRATION DU CAPTEUR TASMOTA BADEZIMMER (192.168.0.67) ---
-$live_cache_file = __DIR__ . '/data/sha_live.json';
-$live_devices = [];
-if (file_exists($live_cache_file)) {
-    $live_data = json_decode(@file_get_contents($live_cache_file), true);
-    $live_devices = $live_data['devices'] ?? [];
-}
-
-$bz_ip = "192.168.0.67";
-$bz_temp = $live_devices[$bz_ip]['temperature'] ?? null;
-$bz_hum  = $live_devices[$bz_ip]['humidity'] ?? null;
-
-if ($bz_temp !== null) {
-    $all_sensors[] = [
-        'name'         => 'Badezimmer_Tasmota',
-        'display_name' => get_sensor_room('Badezimmer'),
-        'sensor_label' => 'Tasmota',
-        'type'         => 'Indoor',
-        'temp'         => is_numeric($bz_temp) ? (float)$bz_temp : null,
-        'hum'          => $bz_hum ?? '--',
-        'battery'      => null // Alimenté par câble
-    ];
-}
-
-// --- 5. INTÉGRATION DES CAPTEURS GOVEE BLE DEPUIS LA RAM ---
-if (!empty($live_devices)) {
-    foreach ($live_devices as $mac => $dev_info) {
-        $mqtt_name = $dev_info['mqtt_name'] ?? '';
-        if (stripos($mqtt_name, 'govee_') === 0) {
-            $raw_room = get_sensor_room(ucfirst(str_replace('_', ' ', substr($mqtt_name, 6))));
-            $g_temp = $dev_info['temperature'] ?? null;
-            $all_sensors[] = [
-                'name'         => $mqtt_name,
-                'display_name' => $raw_room,
-                'sensor_label' => $raw_room,
-                'type'         => 'Indoor',
-                'temp'         => ($g_temp !== null && is_numeric($g_temp)) ? (float)$g_temp : null,
-                'hum'          => $dev_info['humidity'] ?? '--',
-                'battery'      => isset($dev_info['battery']) ? (int)$dev_info['battery'] : null,
-            ];
-        }
-    }
-}
-
-// --- 6. REGROUPEMENT PAR PIÈCE & MAPPING DES SOUS-CAPTEURS ---
-// Permet d'associer plusieurs sondes (ex: Bureau Haut/Milieu/Bas) à une même pièce
-$room_mapping = [
-    'bureau top' => ['room' => 'Bureau', 'label' => 'Haut'],
-    'bureau mid' => ['room' => 'Bureau', 'label' => 'Milieu'],
-    'bureau bas' => ['room' => 'Bureau', 'label' => 'Bas'],
-];
-
-// Ordre de tri souhaité des sous-capteurs dans une pièce multi-sondes
-$sub_order = ['Netatmo' => 1, 'Haut' => 2, 'Milieu' => 3, 'Bas' => 4];
-
-$grouped_rooms = [];
-$local_temp = null;
-
-foreach ($all_sensors as $mod) {
-    $raw = $mod['name'] ?? '';
-    $d_name = $mod['display_name'] ?? 'Inconnu';
-    $key_lower = strtolower(trim($d_name));
-
-    if ($raw === 'Aussen') {
-        $room_key = 'Aussen';
-        $sub_label = 'Station';
-        if (isset($mod['temp']) && is_numeric($mod['temp'])) {
-            $local_temp = $mod['temp'];
-        }
-    } elseif (isset($room_mapping[$key_lower])) {
-        $room_key = $room_mapping[$key_lower]['room'];
-        $sub_label = $room_mapping[$key_lower]['label'];
-    } else {
-        $room_key = $d_name;
-        $sub_label = $mod['sensor_label'] ?? $d_name;
-    }
-
-    // Gestion de l'alimentation
-    if ($raw === 'Station (Innen)') {
-        $battery = null; // Secteur
-    } elseif (array_key_exists('battery', $mod)) {
-        $battery = $mod['battery'];
-    } else {
-        $battery = 100;
-    }
-
-    $mod['resolved_label'] = $sub_label;
-    $mod['resolved_battery'] = $battery;
-
-    if (!isset($grouped_rooms[$room_key])) {
-        $grouped_rooms[$room_key] = [
-            'room_name' => $room_key,
-            'is_garten' => ($room_key === 'Aussen'),
-            'sensors'   => []
-        ];
-    }
-    $grouped_rooms[$room_key]['sensors'][] = $mod;
-}
-
-// Placement de la station extérieure ('Aussen') en 1ère position
-if (isset($grouped_rooms['Aussen'])) {
-    $aussen_group = $grouped_rooms['Aussen'];
-    unset($grouped_rooms['Aussen']);
-    $grouped_rooms = ['Aussen' => $aussen_group] + $grouped_rooms;
-}
-
-$ecart = ($local_temp !== null && is_numeric($cloud_temp)) 
-    ? number_format(abs($local_temp - (float)$cloud_temp), 1, '.', '') 
-    : '--';
+$forecast = get_weather_forecast();
+$weather_rooms = get_weather_rooms(get_sha_live_cache()['devices'] ?? []);
+$outdoor = $weather_rooms['Aussen']['temp'] ?? null;
+$gap = $outdoor !== null && $forecast['temp'] !== null ? format_temp(abs($outdoor - $forecast['temp'])) : '--';
 ?>
 
 <div class="ember">
 
-<!-- 🌤️ BANDEAU OPEN-METEO -->
 <section class="card weather-banner">
     <div class="card-head">
         <span class="icon-tile" aria-hidden="true"><span>☁️</span></span><h2>Open-Meteo</h2>
-        <?php if ($cloud_age): ?><span class="badge badge-ember badge-warn">⚠️ il y a <?= $cloud_age; ?></span><?php endif; ?>
-        <span class="badge badge-ember" title="Écart avec la station extérieure">Δ <?= $ecart; ?>°C</span>
+        <?php if ($forecast['age']): ?><span class="badge badge-ember badge-warn">⚠️ il y a <?= $forecast['age'] ?></span><?php endif; ?>
+        <span class="badge badge-ember" title="Écart avec la station extérieure">Δ <?= $gap ?>°C</span>
     </div>
-    <div class="weather-now">
-        <div class="reading"><?= $cloud_temp; ?><span>°C</span></div>
-        <div class="chip-list">
-            <span class="chip"><i><?= $wmo_info['icon']; ?></i> <?= $wmo_info['label']; ?></span>
-            <span class="chip"><i>💧</i> Humidité <?= $cloud_hum; ?> %</span>
-            <span class="chip"><i>💨</i> Vent <?= $cloud_wind; ?> km/h</span>
-        </div>
-        <div class="forecast-grid">
-            <?php 
-            for($i = 1; $i <= 4; $i++): 
-                $target_hour = $current_hour + $i;
-                $ft = isset($api_data['hourly']['temperature_2m'][$target_hour]) 
-                    ? number_format($api_data['hourly']['temperature_2m'][$target_hour], 1, '.', '') 
-                    : '--'; 
-                $f_code = $api_data['hourly']['weathercode'][$target_hour] ?? null;
-                $f_icon = get_wmo_weather_info($f_code)['icon'];
-            ?>
-            <div class="forecast-item">
-                <div class="forecast-time"><?= date("H:00", strtotime("+$i hour")); ?></div>
-                <div class="forecast-icon"><?= $f_icon; ?></div>
-                <div class="forecast-temp"><?= $ft; ?>°</div>
-            </div>
-            <?php endfor; ?>
-        </div>
-    </div>
+    <?= render_forecast($forecast) ?>
 </section>
 
-<!-- 🌡️ GRILLE UNIFIÉE REGROUPÉE PAR PIÈCE -->
 <div class="card-grid">
-    <?php if (!empty($grouped_rooms)): ?>
-        <?php foreach ($grouped_rooms as $group):
-            $sensors = $group['sensors'];
-            $is_garten = $group['is_garten'];
-            $room_name = $group['room_name'];
-            $sensor_count = count($sensors);
-
-            // Tri des sous-capteurs si plusieurs dans la même pièce
-            if ($sensor_count > 1) {
-                usort($sensors, function($a, $b) use ($sub_order) {
-                    $oa = $sub_order[$a['resolved_label']] ?? 99;
-                    $ob = $sub_order[$b['resolved_label']] ?? 99;
-                    return $oa <=> $ob;
-                });
-            }
-
-            // Calcul de la moyenne et du delta si multi-capteurs
-            $valid_temps = [];
-            foreach ($sensors as $s) {
-                // Une mesure ancienne ne fausse pas la moyenne (sauf si c'est la seule sonde)
-                if (isset($s['temp']) && is_numeric($s['temp']) && ($sensor_count === 1 || empty($s['stale']))) {
-                    $valid_temps[] = (float)$s['temp'];
-                }
-            }
-
-            if ($sensor_count > 1 && count($valid_temps) > 0) {
-                $avg_temp = number_format(array_sum($valid_temps) / count($valid_temps), 1, '.', '');
-                $delta_temp = count($valid_temps) > 1 
-                    ? number_format(max($valid_temps) - min($valid_temps), 1, '.', '') 
-                    : '0.0';
-            } else {
-                $avg_temp = isset($valid_temps[0]) ? number_format($valid_temps[0], 1, '.', '') : '--';
-                $delta_temp = null;
-            }
-
-            if ($is_garten) {
-                $displayTitle = 'Station A.S.H.E.S.';
-                $badgeText = 'Extérieur';
-                $icon = $rooms['Jardin']['icon'] ?? $rooms['Maison']['icon'] ?? '🏡';
-                $card_extra_class = ' card-outdoor';
-            } else {
-                $displayTitle = $room_name;
-                $badgeText = ($sensor_count > 1) ? "Δ {$delta_temp}°C" : 'Intérieur';
-                $icon = $rooms[$room_name]['icon'] ?? '🌡️';
-                // Plusieurs sondes : une carte large laisse la place au détail
-                $card_extra_class = ($sensor_count > 1 && !empty($rooms[$room_name]['wide_display'])) ? ' card-wide' : '';
-            }
-        ?>
-        <section class="card<?= $card_extra_class; ?>">
-            <div class="card-head">
-                <span class="icon-tile" aria-hidden="true"><span><?= $icon; ?></span></span><h2><?= htmlspecialchars($displayTitle); ?></h2>
-                <span class="badge badge-ember"><?= $badgeText; ?></span>
-            </div>
-
-            <div class="weather-body">
-                <div class="reading"><?= $avg_temp; ?><span>°C</span></div>
-
-                <?php if ($sensor_count === 1): 
-                    $s = $sensors[0];
-                    $hum = $s['hum'] ?? '--';
-                    $co2 = $s['co2'] ?? null;
-                    $battery = $s['resolved_battery'];
-                ?>
-                    <!-- AFFICHAGE CLASSIQUE (1 CAPTEUR) -->
-                    <div class="chip-list">
-                        <?php if (!empty($s['stale'])): ?>
-                            <span class="chip chip-warn">⚠️ il y a <?= $s['stale']; ?></span>
-                        <?php endif; ?>
-                        <?php if ($battery !== null): ?>
-                            <span class="chip<?= ($battery <= 20) ? ' chip-warn' : ''; ?>" title="Batterie"><i><?= ($battery <= 20) ? '🪫' : '🔋'; ?></i> <?= $battery; ?> %</span>
-                        <?php else: ?>
-                            <span class="chip" title="Alimenté par câble / Secteur"><i>⚡</i> Secteur</span>
-                        <?php endif; ?>
-
-                        <span class="chip"><i>💧</i> Humidité <?= $hum; ?> %</span>
-
-                        <?php if (!empty($co2)): ?>
-                            <span class="chip<?= ($co2 > 1000) ? ' chip-warn' : ''; ?>">CO2 <?= $co2; ?> ppm</span>
-                        <?php endif; ?>
-
-                        <?php if ($is_garten): ?>
-                            <span class="chip"><i>📍</i> Sangenstedt</span>
-                        <?php endif; ?>
-                    </div>
-
-                <?php else: ?>
-                    <!-- AFFICHAGE MULTI-CAPTEURS (MOYENNE + DÉTAIL DES SONDES) -->
-                    <ul class="probe-list">
-                        <?php foreach ($sensors as $s): 
-                            $st = (isset($s['temp']) && is_numeric($s['temp'])) ? number_format($s['temp'], 1, '.', '') . '°' : '--';
-                            $sh = $s['hum'] ?? '--';
-                            $sco2 = $s['co2'] ?? null;
-                            $sbatt = $s['resolved_battery'];
-                        ?>
-                        <li class="probe-row">
-                            <span class="probe-name"><?= htmlspecialchars($s['resolved_label']); ?><?php if (!empty($s['stale'])): ?> <small class="probe-alert">⚠️ il y a <?= $s['stale']; ?></small><?php endif; ?></span>
-                            <?php if (!empty($sco2)): ?>
-                                <span<?= ($sco2 > 1000) ? ' class="probe-alert"' : ''; ?>>CO2 <?= $sco2; ?></span>
-                            <?php endif; ?>
-                            <span><i>💧</i><?= $sh; ?> %</span>
-                            <?php if ($sbatt !== null): ?>
-                                <span<?= ($sbatt <= 20) ? ' class="probe-alert"' : ''; ?>><i><?= ($sbatt <= 20) ? '🪫' : '🔋'; ?></i><?= $sbatt; ?> %</span>
-                            <?php endif; ?>
-                            <span class="probe-temp"><?= $st; ?></span>
-                        </li>
-                        <?php endforeach; ?>
-                    </ul>
-                <?php endif; ?>
-            </div>
-        </section>
-        <?php endforeach; ?>
-    <?php endif; ?>
+    <?php foreach ($weather_rooms as $name => $group):
+        $several = count($group['sensors']) > 1;
+        $icon = $group['outdoor'] ? ($rooms['Jardin']['icon'] ?? '🏡') : ($rooms[$name]['icon'] ?? '🌡️');
+        $badge = $group['outdoor'] ? 'Extérieur' : ($several ? 'Δ ' . format_temp($group['delta']) . '°C' : 'Intérieur');
+        // Plusieurs sondes : une carte large laisse la place au détail
+        $class = $group['outdoor'] ? ' card-outdoor' : ($several && !empty($rooms[$name]['wide_display']) ? ' card-wide' : '');
+    ?>
+    <section class="card<?= $class ?>">
+        <div class="card-head">
+            <span class="icon-tile" aria-hidden="true"><span><?= $icon ?></span></span><h2><?= $group['outdoor'] ? 'Station A.S.H.E.S.' : esc($name) ?></h2>
+            <span class="badge badge-ember"><?= $badge ?></span>
+        </div>
+        <div class="weather-body">
+            <div class="reading"><?= format_temp($group['temp']) ?><span>°C</span></div>
+            <?= $several ? render_probe_list($group) : '<div class="chip-list">' . render_sensor_chips($group) . '</div>' ?>
+        </div>
+    </section>
+    <?php endforeach; ?>
 </div>
 
 </div>

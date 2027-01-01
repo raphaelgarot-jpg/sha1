@@ -889,7 +889,7 @@ function fetch_openwrt(array $router_ips, $user, $password) {
     return $routers;
 }
 
-/** Hôtes surveillés par Zabbix, par IP : online (true/false/null), ping en ms, alertes, critical (groupe Critique). "error" explique une absence de données. */
+/** Hôtes surveillés par Zabbix, par IP : online (true/false/null), ping en ms, alertes, critical (groupe Critique). "error" explique une absence de données. flood : niveau de crue (value, time). */
 function fetch_zabbix($token, $server_ip = '') {
     $api = fn($method, $params) => [
         'url'     => 'http://zabbix-web:8080/api_jsonrpc.php',
@@ -899,7 +899,9 @@ function fetch_zabbix($token, $server_ip = '') {
     $res = post_json_parallel([
         'hosts'    => $api('host.get', ['output' => ['hostid', 'name'], 'selectInterfaces' => ['ip', 'available'], 'selectHostGroups' => ['name'], 'filter' => ['status' => 0]]),
         'items'    => $api('item.get', ['output' => ['hostid', 'key_', 'lastvalue', 'lastclock'], 'search' => ['key_' => ['icmpping', 'ncalexa.sh']], 'searchByAny' => true, 'startSearch' => true, 'monitored' => true]),
-        'triggers' => $api('trigger.get', ['output' => ['description'], 'expandDescription' => true, 'filter' => ['value' => 1], 'monitored' => true, 'skipDependent' => true, 'selectHosts' => ['hostid'], 'selectItems' => ['lastclock']])
+        'triggers' => $api('trigger.get', ['output' => ['description'], 'expandDescription' => true, 'filter' => ['value' => 1], 'monitored' => true, 'skipDependent' => true, 'selectHosts' => ['hostid'], 'selectItems' => ['lastclock']]),
+        // Station de mesure lue par testhochwasser.sh ; le paramètre 4 est son classement en toutes lettres
+        'flood'    => $api('item.get', ['output' => ['lastvalue', 'lastclock'], 'search' => ['key_' => 'testhochwasser.sh["4"]'], 'startSearch' => true, 'monitored' => true])
     ]);
 
     if (!is_array($res['hosts'])) return ['error' => 'Zabbix ne répond pas', 'hosts' => []];
@@ -942,7 +944,8 @@ function fetch_zabbix($token, $server_ip = '') {
             ];
         }
     }
-    return ['error' => null, 'hosts' => $hosts];
+    $flood = $res['flood']['result'][0] ?? null;
+    return ['error' => null, 'hosts' => $hosts, 'flood' => $flood ? ['value' => $flood['lastvalue'], 'time' => (int)$flood['lastclock']] : null];
 }
 
 /** Données brutes du réseau, gardées 60 s : la page se rafraîchit toutes les 10 s */
@@ -1202,4 +1205,660 @@ function handle_network_ack_request(array $post_data) {
     });
     echo json_encode($saved === null ? ['success' => false, 'message' => 'Enregistrement impossible'] : ['success' => true]);
     exit;
+}
+
+/* =====================================================================
+   🧩 DONNÉES ET LIGNES COMMUNES À L'ACCUEIL (index.php) ET AUX PAGES
+   ===================================================================== */
+
+/** Contenu d'un fichier JSON de data/ ; tableau vide s'il manque ou s'il est illisible */
+function read_data($name) {
+    $data = json_decode((string)@file_get_contents(dirname(__DIR__) . '/data/' . $name), true);
+    return is_array($data) ? $data : [];
+}
+
+/** Échappe un texte pour le HTML, attributs compris */
+function esc($value) {
+    return htmlspecialchars((string)$value, ENT_QUOTES);
+}
+
+/** Une entrée du cache live ne vaut plus rien après 10 minutes */
+function is_recent($device) {
+    return $device !== null && abs(time() - ($device['last_seen'] ?? 0)) < 600;
+}
+
+// --- Prises et lumières (steckdose.php) ---
+
+/** Appareils commutables par pièce, avec leur état : nom => [icon, wide, active, devices] */
+function get_switch_rooms(array $rooms, array $live_devices) {
+    $defaults = $rooms['Defaults'] ?? [];
+    $result = [];
+    foreach ($rooms as $name => $data) {
+        if ($name === 'System' || $name === 'Defaults') continue;
+        $devices = [];
+        foreach (array_merge($data['devices'] ?? [], $data['pcs'] ?? []) as $dev) {
+            $parts = explode('|', $dev);
+            if (count($parts) < 4) continue;
+            [$type, $ip, $relay, $label] = $parts;
+            $option = trim($parts[5] ?? '');
+            // no_relay : appareil seulement mesuré
+            if ($option === 'no_relay' || !in_array($type, ['socket', 'light', 'light_p', 'pc', 'android'])) continue;
+
+            $live = $live_devices[$ip] ?? null;
+            $state = 'OFF';
+            if ($type === 'pc' || $type === 'android') {
+                $offline = $live === null;
+                if (!$offline) $state = strtoupper($live['state'] ?? 'OFF');
+            } else {
+                $offline = !is_recent($live);
+                // État réel du relais, même à 0 W ; à défaut, déduit de la puissance
+                if (!$offline) $state = isset($live['channel_states'][$relay]) ? strtoupper($live['channel_states'][$relay]) : (($live['power'] ?? 0) > 1.0 ? 'ON' : 'OFF');
+            }
+            $devices[] = [
+                'type' => $type, 'ip' => $ip, 'relay' => $relay, 'label' => $label,
+                'icon' => $parts[4] ?? ($defaults[$type === 'light_p' ? 'light' : $type] ?? '💡'),
+                'state' => $state, 'offline' => $offline,
+                'dimmable' => in_array('dimmable', array_map(fn($p) => strtolower(trim($p)), $parts), true),
+                // dimmer : valeur réelle (MQTT) ; brightness : dernière valeur envoyée par le site
+                'dimmer' => (int)($live['dimmer'] ?? $live['brightness'] ?? 100),
+                'mqtt_name' => $option === 'dimmable' ? '' : $option
+            ];
+        }
+        if (!$devices) continue;
+        $result[$name] = [
+            'icon' => $data['icon'] ?? '🏠', 'wide' => !empty($data['wide_display']), 'devices' => $devices,
+            'active' => count(array_filter($devices, fn($d) => !$d['offline'] && $d['state'] === 'ON'))
+        ];
+    }
+    return $result;
+}
+
+/** Ligne d'un appareil commutable ; $power : sa puissance en W si elle est mesurée */
+function render_switch_row(array $d, $power = null) {
+    $on = $d['state'] === 'ON';
+    $label = esc($d['label']);
+    $class = 'device' . ($power !== null && !$d['offline'] && round($power) > 0 ? ' powered' : '') . ($d['offline'] ? ' offline' : ($on ? ' on' : ''));
+    $html = '<li class="' . $class . '"><span class="device-icon" aria-hidden="true">' . $d['icon'] . '</span><span class="device-name">' . $label . '</span>';
+    if ($d['offline']) {
+        $html .= '<span class="offline-tag">Hors ligne</span>';
+    } elseif ($d['dimmable']) {
+        // Toujours présent : le CSS ne le montre que si l'appareil est allumé
+        $html .= '<span class="dimmer"><input type="range" min="0" max="100" value="' . $d['dimmer'] . '" class="dimmer-range" aria-label="Intensité ' . $label . '" oninput="this.nextElementSibling.innerText = this.value + \'%\'" onchange="sendOBKDimmer(\'' . $d['ip'] . '\', \'dimmer\', this.value)"><span class="dimmer-percent">' . $d['dimmer'] . '%</span></span>';
+    }
+    if ($power !== null && !$d['offline']) $html .= '<span class="device-power">' . round($power) . ' <small>W</small></span>';
+    return $html . '<button type="button" class="switch" role="switch" aria-checked="' . ($on ? 'true' : 'false') . '" aria-label="' . $label . '"' . ($d['offline'] ? ' disabled' : '')
+        . ' data-type="' . $d['type'] . '" data-ip="' . $d['ip'] . '" data-relay="' . $d['relay'] . '" data-mqtt="' . $d['mqtt_name'] . '" data-state="' . $d['state'] . '" data-label="' . $label . '"></button></li>';
+}
+
+/** Pastille « 🔥 2 actifs », tenue à jour par updateRoomBadge() dans functions.js : mêmes textes */
+function render_active_badge($count) {
+    return '<span class="badge badge-ember badge-active' . ($count ? '' : ' badge-none') . '">' . ($count ? "🔥 $count actif" . ($count > 1 ? 's' : '') : 'Inactif') . '</span>';
+}
+
+/** Bouton du mode Gaming. La Fire TV n'est pas prise en compte : son état n'est pas lisible sans adb. */
+function render_gaming_button(array $switch_rooms) {
+    $states = array_column(array_merge([], ...array_column($switch_rooms, 'devices')), 'state', 'label');
+    $is_on = fn($label) => ($states[$label] ?? 'OFF') === 'ON';
+    $devices = ['PC Raf', 'PC Écrans', 'Lumière gaming Raf'];
+    $count = count(array_filter($devices, $is_on));
+    // [texte affiché, valeur de aria-pressed dont dépend la couleur]
+    [$mode, $pressed] = match (true) {
+        $count === 0                                                    => ['🌑 INACTIF', 'false'],
+        $count === count($devices) && !$is_on('Lumière bureau Raf')     => ['🔥 ACTIF', 'true'],
+        default                                                         => ['🌗 PARTIEL', 'mixed']
+    };
+    // Même repère que SCENARIOS.gaming.marker dans functions.js : décide de l'effet du clic
+    $hint = $is_on('Lumière gaming Raf') ? 'Cliquer pour arrêter' : 'Cliquer pour démarrer';
+    return '<button type="button" class="action-card" id="scenario-gaming" onclick="runScenario(\'gaming\')" aria-pressed="' . $pressed . '"><b>🎮 Gaming</b> <span class="action-mode">' . $mode . '</span> <small>' . $hint . '</small></button>';
+}
+
+// --- Volets (rolladen.php) ---
+
+/** Volets par pièce : nom => [[master, slave, label], …], depuis shutter= et les devices « shutter| » */
+function get_shutter_rooms(array $rooms) {
+    $result = [];
+    foreach ($rooms as $name => $data) {
+        if ($name === 'System' || $name === 'Defaults') continue;
+        $lines = (array)($data['shutter'] ?? []);
+        foreach ($data['devices'] ?? [] as $dev) {
+            if (strpos($dev, 'shutter|') === 0) $lines[] = substr($dev, strlen('shutter|'));
+        }
+        foreach ($lines as $line) {
+            $parts = explode('|', $line);
+            if (count($parts) >= 2) $result[$name][] = ['master' => $parts[0], 'slave' => $parts[1], 'label' => $parts[2] ?? 'Volet'];
+        }
+    }
+    return $result;
+}
+
+/** Boutons d'un volet ; $before : icône et nom de la ligne */
+function render_shutter_row(array $s, $before) {
+    $html = '<li class="device">' . $before;
+    foreach (['off' => ['Ouvrir', '▲'], 'on' => ['Fermer', '▼']] as $state => [$verb, $arrow]) {
+        $html .= ' <button type="button" class="device-btn" onclick="sendRoll(\'' . esc($s['master']) . "', '" . esc($s['slave']) . "', '$state', this)\" aria-label=\"$verb : " . esc($s['label']) . "\">$arrow $verb</button>";
+    }
+    return $html . '</li>';
+}
+
+// --- Météo et températures (weather.php) ---
+
+/** Prévisions Open-Meteo, gardées 15 min : temp, wind, humidity, info, age et hours (heure actuelle en premier) */
+function get_weather_forecast() {
+    $cache_file = dirname(__DIR__) . '/data/openmeteo_cache.json';
+    // Après un échec, on attend 2 minutes avant de réessayer pour ne pas ralentir chaque affichage
+    $fail_file = dirname(__DIR__) . '/data/openmeteo_fail';
+    $is_newer = fn($file, $seconds) => file_exists($file) && time() - filemtime($file) < $seconds;
+    if (!$is_newer($cache_file, 900) && !$is_newer($fail_file, 120)) {
+        $location = (@parse_ini_file(dirname(__DIR__) . '/config/app.conf', true) ?: [])['location'] ?? [];
+        $lat = trim($location['lat'] ?? '', '"\' ') ?: 53.55; // à défaut, Hambourg
+        $lon = trim($location['lon'] ?? '', '"\' ') ?: 10.0;
+        $url = "https://api.open-meteo.com/v1/forecast?latitude={$lat}&longitude={$lon}&current_weather=true&hourly=temperature_2m,relative_humidity_2m,weathercode&timezone=Europe%2FBerlin&forecast_days=2";
+        $json = @file_get_contents($url, false, stream_context_create(['http' => ['timeout' => 3]]));
+        @file_put_contents($json ? $cache_file : $fail_file, (string)$json);
+    }
+
+    $api = read_data('openmeteo_cache.json');
+    $now = $api['current_weather'] ?? [];
+    $berlin = new DateTimeZone('Europe/Berlin');
+    $hourly = $api['hourly'] ?? [];
+    $first = array_search((new DateTime('now', $berlin))->format('Y-m-d\TH:00'), $hourly['time'] ?? [], true);
+    $hours = [];
+    for ($i = $first; $first !== false && isset($hourly['time'][$i]); $i++) {
+        $code = $hourly['weathercode'][$i] ?? null;
+        $hours[] = ['time' => substr($hourly['time'][$i], 11), 'temp' => $hourly['temperature_2m'][$i] ?? null, 'code' => $code, 'info' => get_wmo_weather_info($code)];
+    }
+    return [
+        'temp'     => $now['temperature'] ?? null,
+        'wind'     => $now['windspeed'] ?? null,
+        'humidity' => $first === false ? null : ($hourly['relative_humidity_2m'][$first] ?? null),
+        'info'     => get_wmo_weather_info($now['weathercode'] ?? null),
+        'age'      => isset($now['time']) ? format_age((new DateTime($now['time'], $berlin))->getTimestamp()) : null,
+        'hours'    => $hours
+    ];
+}
+
+/** Température à une décimale, ou -- */
+function format_temp($value) {
+    return is_numeric($value) ? number_format($value, 1, '.', '') : '--';
+}
+
+/** Temps actuel et prévisions des 4 prochaines heures */
+function render_forecast(array $f) {
+    $html = '<div class="weather-now"><div class="reading">' . format_temp($f['temp']) . '<span>°C</span></div><div class="chip-list">'
+        . '<span class="chip"><i>' . $f['info']['icon'] . '</i> ' . $f['info']['label'] . '</span>'
+        . '<span class="chip"><i>💧</i> Humidité ' . ($f['humidity'] ?? '--') . ' %</span>'
+        . '<span class="chip"><i>💨</i> Vent ' . ($f['wind'] === null ? '--' : round($f['wind'], 1)) . ' km/h</span></div><div class="forecast-grid">';
+    for ($i = 1; $i <= 4; $i++) {
+        $hour = $f['hours'][$i] ?? ['time' => date('H:00', strtotime("+$i hour")), 'temp' => null, 'info' => get_wmo_weather_info(null)];
+        $html .= '<div class="forecast-item"><div class="forecast-time">' . $hour['time'] . '</div><div class="forecast-icon">' . $hour['info']['icon'] . '</div><div class="forecast-temp">' . format_temp($hour['temp']) . '°</div></div>';
+    }
+    return $html . '</div></div>';
+}
+
+/**
+ * Sondes regroupées par pièce (Netatmo, Tasmota de la salle de bain, Govee) : nom => [outdoor, temp, delta, sensors].
+ * La station extérieure a la clé « Aussen » et vient en premier. delta est null pour une sonde seule.
+ */
+function get_weather_rooms(array $live_devices) {
+    $sensors = []; // [pièce, libellé, mesures]
+    $weather_time = @filemtime(dirname(__DIR__) . '/data/weather.json');
+    foreach (read_data('weather.json') as $mod) {
+        $name = $mod['name'] ?? '';
+        if ($name === 'Regenwasser') continue;
+        $outdoor = $name === 'Aussen';
+        $sensors[] = [$outdoor ? 'Aussen' : get_sensor_room($name), $outdoor ? 'Station' : 'Netatmo', [
+            'temp' => $mod['temp'] ?? null, 'hum' => $mod['hum'] ?? '--', 'co2' => $mod['co2'] ?? null,
+            'battery' => $name === 'Station (Innen)' ? null : (array_key_exists('battery', $mod) ? $mod['battery'] : 100), // null : secteur
+            'stale' => format_age($mod['time'] ?? $weather_time)
+        ]];
+    }
+    $bath = $live_devices['192.168.0.67'] ?? [];
+    if (isset($bath['temperature'])) {
+        $sensors[] = [get_sensor_room('Badezimmer'), 'Tasmota', ['temp' => $bath['temperature'], 'hum' => $bath['humidity'] ?? '--', 'co2' => null, 'battery' => null, 'stale' => null]];
+    }
+    // Plusieurs sondes dans la même pièce
+    $probes = ['bureau top' => ['Bureau', 'Haut'], 'bureau mid' => ['Bureau', 'Milieu'], 'bureau bas' => ['Bureau', 'Bas']];
+    foreach ($live_devices as $device) {
+        if (stripos($device['mqtt_name'] ?? '', 'govee_') !== 0) continue;
+        $room = get_sensor_room(ucfirst(str_replace('_', ' ', substr($device['mqtt_name'], 6))));
+        [$room, $label] = $probes[strtolower(trim($room))] ?? [$room, $room];
+        $sensors[] = [$room, $label, [
+            'temp' => $device['temperature'] ?? null, 'hum' => $device['humidity'] ?? '--', 'co2' => null,
+            'battery' => isset($device['battery']) ? (int)$device['battery'] : null, 'stale' => null
+        ]];
+    }
+
+    $groups = [];
+    foreach ($sensors as [$room, $label, $sensor]) $groups[$room][] = ['label' => $label] + $sensor;
+    if (isset($groups['Aussen'])) $groups = ['Aussen' => $groups['Aussen']] + $groups;
+
+    $order = ['Netatmo' => 1, 'Haut' => 2, 'Milieu' => 3, 'Bas' => 4];
+    foreach ($groups as $room => $list) {
+        usort($list, fn($a, $b) => ($order[$a['label']] ?? 99) <=> ($order[$b['label']] ?? 99));
+        // Une mesure ancienne ne fausse pas la moyenne (sauf si c'est la seule sonde)
+        $temps = array_column(array_filter($list, fn($s) => is_numeric($s['temp']) && (count($list) === 1 || !$s['stale'])), 'temp');
+        $groups[$room] = [
+            'outdoor' => $room === 'Aussen',
+            'temp'    => $temps ? array_sum($temps) / count($temps) : null,
+            'delta'   => count($list) === 1 ? null : ($temps ? max($temps) - min($temps) : null),
+            'sensors' => $list
+        ];
+    }
+    return $groups;
+}
+
+/** Étiquettes d'une pièce qui n'a qu'une sonde */
+function render_sensor_chips(array $group) {
+    $s = $group['sensors'][0];
+    $low = $s['battery'] !== null && $s['battery'] <= 20;
+    return ($s['stale'] ? '<span class="chip chip-warn">⚠️ il y a ' . $s['stale'] . '</span>' : '')
+        . ($s['battery'] !== null
+            ? '<span class="chip' . ($low ? ' chip-warn' : '') . '" title="Batterie"><i>' . ($low ? '🪫' : '🔋') . '</i> ' . $s['battery'] . ' %</span>'
+            : '<span class="chip" title="Alimenté par câble / Secteur"><i>⚡</i> Secteur</span>')
+        . '<span class="chip"><i>💧</i> Humidité ' . $s['hum'] . ' %</span>'
+        . ($s['co2'] ? '<span class="chip' . ($s['co2'] > 1000 ? ' chip-warn' : '') . '">CO2 ' . $s['co2'] . ' ppm</span>' : '')
+        . ($group['outdoor'] ? '<span class="chip"><i>📍</i> Sangenstedt</span>' : '');
+}
+
+/** Détail d'une pièce à plusieurs sondes */
+function render_probe_list(array $group) {
+    $html = '<ul class="probe-list">';
+    foreach ($group['sensors'] as $s) {
+        $low = $s['battery'] !== null && $s['battery'] <= 20;
+        $html .= '<li class="probe-row"><span class="probe-name">' . esc($s['label']) . ($s['stale'] ? ' <small class="probe-alert">⚠️ il y a ' . $s['stale'] . '</small>' : '') . '</span>'
+            . ($s['co2'] ? '<span' . ($s['co2'] > 1000 ? ' class="probe-alert"' : '') . '>CO2 ' . $s['co2'] . '</span>' : '')
+            . '<span><i>💧</i>' . $s['hum'] . ' %</span>'
+            . ($s['battery'] !== null ? '<span' . ($low ? ' class="probe-alert"' : '') . '><i>' . ($low ? '🪫' : '🔋') . '</i>' . $s['battery'] . ' %</span>' : '')
+            . '<span class="probe-temp">' . (is_numeric($s['temp']) ? format_temp($s['temp']) . '°' : '--') . '</span></li>';
+    }
+    return $html . '</ul>';
+}
+
+// --- Électricité (strom.php) ---
+
+/** Puissances par pièce et totaux de la maison ; $sys : section [System] */
+function get_power_data(array $rooms, array $live_devices) {
+    $sys = $rooms['System'] ?? [];
+    $defaults = $rooms['Defaults'] ?? [];
+    $read = function($ip, $relay) use ($live_devices) {
+        $d = $live_devices[$ip] ?? null;
+        if (!is_recent($d)) return null;
+        return isset($d['channel_states'], $d['channels'][$relay]) ? $d['channels'][$relay] : ($d['power'] ?? 0.0);
+    };
+
+    // Appareils branchés derrière un autre compteur : texte cherché dans le label => puissance à en déduire
+    $behind = ['pc famille' => 0, 'écrans raf' => 0, 'lumière commode' => 0, 'lumière sdb' => 0, 'moniteur bureau' => 0];
+    $meters = [];
+    foreach ($rooms as $name => $data) {
+        if ($name === 'System' || $name === 'Defaults') continue;
+        foreach ((array)($data['devices'] ?? []) as $dev) {
+            $parts = explode('|', $dev);
+            if (count($parts) < 4) continue;
+            [$type, $ip, $relay, $label] = $parts;
+            $power = $read($ip, $relay);
+            $text = mb_strtolower($label);
+            foreach ($behind as $search => $_) {
+                if (strpos($text, $search) !== false || ($search === 'moniteur bureau' && $ip === '192.168.0.64')) $behind[$search] = $power ?? 0;
+            }
+            if ($type === 'socket' || $type === 'light_p') {
+                $meters[$name][] = ['label' => $label, 'text' => $text, 'ip' => $ip, 'power' => $power, 'icon' => $parts[4] ?? ($defaults[$type] ?? '🔌')];
+            }
+        }
+    }
+    $deduct = ['armoire réseau' => 'pc famille', 'pc raf' => 'écrans raf', 'réseau rez-de-chaussée' => 'lumière commode', 'salle de bain' => 'lumière sdb', 'pc bureau' => 'moniteur bureau'];
+
+    // Cycle en cours ou terminé de la machine à laver et du lave-vaisselle
+    $badges = [];
+    foreach (['192.168.0.54' => 'sha_monitor_state_wm.json', '192.168.0.49' => 'sha_monitor_state_gs.json'] as $ip => $file) {
+        $monitor = read_data($file);
+        $left = $monitor['time_left_display'] ?? 0;
+        if (($monitor['state'] ?? '') === 'RUNNING') {
+            $badges[$ip] = '<span class="badge badge-ember">🔄 En cours</span>';
+        } elseif (($monitor['state'] ?? '') === 'FINISHED' && $left > 0) {
+            $badges[$ip] = '<span class="badge badge-ember badge-good">✨ Terminé (' . sprintf('%02dm', ceil($left / 60)) . ')</span>';
+        }
+    }
+
+    $result = [];
+    $sum = 0;
+    foreach ($meters as $name => $list) {
+        $total = 0;
+        foreach ($list as &$m) {
+            $m['offline'] = $m['power'] === null;
+            $m['badge'] = $badges[$m['ip']] ?? '';
+            if ($m['offline']) continue;
+            foreach ($deduct as $search => $other) {
+                if (strpos($m['text'], $search) !== false) $m['power'] = max(0, $m['power'] - $behind[$other]);
+            }
+            $total += $m['power'];
+        }
+        unset($m);
+        $sum += $total;
+        $result[$name] = ['icon' => $rooms[$name]['icon'] ?? '🏠', 'wide' => !empty($rooms[$name]['wide_display']), 'total' => $total, 'devices' => $list];
+    }
+
+    $meter = fn($key) => $live_devices[$sys[$key] ?? '']['power'] ?? null;
+    $house = $meter('ip_verteiler_haus') ?? 0; // négatif quand le surplus solaire part vers le réseau
+    $solar = $meter('ip_solar_tasmota') ?? 0;
+    $used = max(0, $house + $solar);
+    return [
+        'rooms'    => $result,
+        'house'    => $house,
+        'solar'    => $solar,
+        'annex'    => $meter('ip_verteiler_bbh') ?? 0,
+        'used'     => $used,
+        'coverage' => $used > 0 ? min(round($sum / $used * 100), 100) : 0,
+        // Sans compteur principal, l'autonomie est inconnue (0 W passerait pour 100 %)
+        'autonomy' => $meter('ip_verteiler_haus') === null ? null : ($house > 0 ? min(round($solar / $used * 100), 100) : ($solar > 0 ? 100 : 0))
+    ];
+}
+
+/** Ligne d'un appareil mesuré ; .powered : il consomme, son icône et sa valeur s'allument */
+function render_power_row(array $m) {
+    return '<li class="device' . ($m['offline'] ? ' offline' : (round($m['power']) > 0 ? ' powered' : '')) . '"><span class="device-icon" aria-hidden="true">' . $m['icon'] . '</span><span class="device-name">' . esc($m['label']) . '</span>' . $m['badge']
+        . ($m['offline'] ? '<span class="offline-tag">Hors ligne</span>' : '')
+        . '<span class="device-power">' . ($m['offline'] ? '—' : round($m['power'])) . ' <small>W</small></span></li>';
+}
+
+/** Pastille « ⚡ 86 W » d'une pièce */
+function render_power_badge($watts) {
+    return '<span class="badge badge-ember' . (round($watts) > 0 ? '' : ' badge-none') . '">⚡ ' . round($watts) . ' W</span>';
+}
+
+/** Consommation totale, avec les jauges de couverture et d'autonomie */
+function render_power_total(array $p) {
+    $gauge = fn($class, $title, $value) => '<div class="gauge' . $class . '"><div class="gauge-head"><span>' . $title . '</span><b>' . ($value ?? '--') . ' %</b></div><div class="gauge-bar"><div style="width: ' . ($value ?? 0) . '%;"></div></div></div>';
+    return '<div class="power-body"><div class="reading">' . round($p['used']) . '<span>W</span></div><div class="gauges">'
+        . $gauge('', 'Couverture (somme des pièces)', $p['coverage']) . $gauge(' gauge-solar', 'Autonomie (solaire)', $p['autonomy']) . '</div></div>';
+}
+
+/** Les trois compteurs : tableau maison, solaire, tableau cabanon ; $card : chacun dans sa carte */
+function render_power_counters(array $p, $card = '') {
+    $export = $p['house'] < 0;
+    $counter = fn($class, $title, $watts) => "<div class=\"{$card}counter$class\"><span>$title</span><b>" . round($watts) . ' <small>W</small></b></div>';
+    return $counter($export ? ' counter-good' : '', 'Tableau maison' . ($export ? ' · Injection' : ''), $p['house'])
+        . $counter(' counter-solar', 'Solaire', $p['solar']) . $counter('', 'Tableau cabanon', $p['annex']);
+}
+
+// --- Chauffage et climatisation (heiz.php) ---
+
+/** Modes des climatisations Daikin */
+const KLIMA_MODES = ['heating' => 'Chauffage', 'cooling' => 'Clim', 'auto' => 'Auto', 'dry' => 'Déshum.', 'fanOnly' => 'Ventil.'];
+
+/** État du Cube 2, des thermostats et contacts, des climatisations, et températures Netatmo par pièce */
+function get_climate_state() {
+    $cul = get_maxcube_live_data(dirname(__DIR__) . '/data/heiz_cul_out.json');
+    $temps = [];
+    foreach (read_data('weather.json') as $sensor) {
+        if (isset($sensor['name'], $sensor['temp'])) $temps[mb_strtolower(get_sensor_room(trim($sensor['name'])))] = round((float)$sensor['temp'], 1);
+    }
+    return ['cube' => $cul['system'], 'cube_ok' => ($cul['system']['cul_status'] ?? '') === 'CONNECTED', 'devices' => $cul['devices'], 'daikin' => read_data('daikin.json'), 'temps' => $temps];
+}
+
+/** Relevé toutes les 15 min (quota de l'API Daikin) : hors ligne après 2 relevés manqués */
+function is_klima_online(array $unit) {
+    return !empty($unit['online']) && abs(time() - ($unit['last_seen'] ?? 0)) < 2400;
+}
+
+/** Un thermostat ou un contact muet depuis plus d'un jour : son dernier état ne dit plus rien */
+function get_radio_silence($live) {
+    if (empty($live['last_seen'])) return 'Aucun message reçu';
+    return time() - $live['last_seen'] > 86400 ? 'Muet depuis ' . format_age($live['last_seen']) : null;
+}
+
+/** État de la liaison radio des thermostats */
+function render_cube_status(array $climate) {
+    $cube = $climate['cube'];
+    $ok = $climate['cube_ok'];
+    return '<div class="cube-body"><span class="chip' . ($ok ? '' : ' chip-warn') . '">' . ($ok ? 'Connecté' : 'Injoignable') . '</span>'
+        . '<span class="chip">Quota radio : ' . ($ok ? (int)$cube['duty_val'] . ' %' : '--') . '</span>'
+        . '<span class="chip" title="' . esc($cube['firmware']) . '">Modem : ' . esc(preg_match('/V [\d.]+ [\w-]+/', $cube['firmware'], $m) ? $m[0] : $cube['firmware']) . '</span>'
+        . ($ok && !empty($cube['updated_at']) ? '<span class="chip">Mis à jour le ' . date('d/m à H:i', $cube['updated_at']) . '</span>' : '') . '</div>'
+        . ($ok ? '' : '<div class="entry-alert cube-alert">⚠️ Les thermostats et les fenêtres ne sont plus suivis, leur dernier état connu est affiché. Les ordres de chauffage sont bloqués jusqu\'au retour du Cube.</div>');
+}
+
+/** Choix de la consigne, par demi-degré */
+function render_setpoint_select($current, $min, $max, $disabled, $label) {
+    $html = '<select class="field setpoint" aria-label="Consigne ' . esc($label) . '"' . ($disabled ? ' disabled' : '') . '>';
+    if ($current === null) $html .= '<option>--</option>';
+    for ($t = $min; $t <= $max; $t += 0.5) {
+        $value = number_format($t, 1, '.', '');
+        $html .= "<option value=\"$value\"" . ($current !== null && abs($t - $current) < 0.1 ? ' selected' : '') . ">$value °C</option>";
+    }
+    return $html . '</select>';
+}
+
+/**
+ * Affiche les thermostats, climatisations et fenêtres d'une pièce de get_climate_rooms().
+ * Chaque partie a sa rangée dans heiz.php, commune aux cartes voisines. $klima_power : puissance mesurée de la climatisation, en W.
+ */
+function render_climate_parts($name, array $room, array $climate, $klima_power = null) {
+    $valve_modes = ['AUTO' => 'Auto', 'MANUAL' => 'Manuel', 'VACATION' => 'Vacances', 'BOOST' => 'Boost'];
+    $degrees = fn($value) => is_numeric($value) ? number_format($value, 1) . '<span>°</span>' : '--';
+?>
+    <?php if ($room['valves']): ?>
+    <div class="climate-valves">
+        <?php foreach ($room['valves'] as $rf => $valve):
+            $live = $climate['devices'][$rf] ?? null;
+            $silent = get_radio_silence($live);
+            $window_open = !empty($live['win']);
+            $boost = !empty($live['boost']);
+            $locked = !$climate['cube_ok'] || $window_open || $boost;
+            $soll = $live ? (float)($live['soll'] ?? 20) : null;
+            $status = match (true) {
+                $live === null        => 'En attente',
+                !empty($live['err'])  => 'Erreur',
+                $window_open          => 'Fenêtre ouverte',
+                $boost                => 'Boost',
+                default               => $valve_modes[$live['mode'] ?? 'AUTO'] ?? $live['mode']
+            };
+            $heating = $live && !$silent && (int)($live['valve_pos'] ?? 0) > 0;
+        ?>
+        <div class="device climate-row<?= $heating ? ' on' : '' ?>">
+            <span class="device-icon" aria-hidden="true"><?= htmlspecialchars($valve['icon']) ?></span>
+            <span class="device-name"><?= htmlspecialchars($valve['label']) ?><?php if ($silent): ?><small><?= $silent ?></small><?php endif; ?></span>
+            <?php if (!empty($live['batt'])): ?><span class="chip chip-warn" role="img" aria-label="Pile faible" title="Pile faible">🪫</span><?php endif; ?>
+            <span class="chip<?= $live === null || !empty($live['err']) || $window_open || $boost ? ' chip-warn' : '' ?>"><?= htmlspecialchars($status) ?></span>
+        </div>
+        <div class="climate-panel">
+            <?php $old = $silent ? 'climate-old' : ''; // la mesure vient de Netatmo, pas du thermostat ?>
+            <div class="climate-values">
+                <div><small>Mesure</small><b><?= $degrees($climate['temps'][mb_strtolower($name)] ?? null) ?></b></div>
+                <div class="<?= $old ?>"><small>Ouverture</small><b><?= empty($live['last_seen']) ? '--' : htmlspecialchars($live['valve_pos'] ?? '--') ?></b></div>
+                <div class="climate-target <?= $old ?>"><small>Consigne</small><b><?= $degrees($soll) ?></b></div>
+            </div>
+            <div class="climate-controls">
+                <?= render_setpoint_select($soll ?? 20.0, 5, 30, $locked, $valve['label'] . ' ' . $name) ?>
+                <button type="button" class="device-btn" onclick="setRoomTemperature('<?= $rf ?>', this)"<?= $locked ? ' disabled' : '' ?>>OK</button>
+                <button type="button" class="device-btn" onclick="triggerRoomBoost('<?= $rf ?>', this)"<?= $locked ? ' disabled' : '' ?>><?= $boost ? 'Boost actif' : 'Boost' ?></button>
+            </div>
+        </div>
+        <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
+    <?php if ($room['klimas']): ?>
+    <div class="climate-klimas">
+        <?php foreach ($room['klimas'] as $klima):
+            $id = $klima['id'];
+            $unit = $climate['daikin'][$id] ?? [];
+            $online = is_klima_online($unit);
+            $state = strtoupper($unit['state'] ?? 'OFF');
+            $mode = $unit['mode'] ?? '';
+            $soll = isset($unit['soll']) ? (float)$unit['soll'] : null; // pas de consigne en déshumidification / ventilation
+            $error = $unit['error'] ?? (!empty($unit['fault']) ? "Défaut signalé par l'unité" : null);
+            $label = htmlspecialchars($klima['label'], ENT_QUOTES);
+        ?>
+        <div class="device climate-row<?= $online ? ($state === 'ON' ? ' on' : '') : ' offline' ?>">
+            <span class="device-icon" aria-hidden="true"><?= htmlspecialchars($klima['icon']) ?></span>
+            <span class="device-name"><?= $label ?></span><?php if ($klima_power !== null): ?><span class="device-power"><?= round($klima_power) ?> <small>W</small></span><?php endif; ?>
+            <?php if (!$online): ?><span class="offline-tag">Hors ligne</span><?php endif; ?>
+            <button type="button" class="switch" role="switch" aria-checked="<?= $state === 'ON' ? 'true' : 'false' ?>" aria-label="<?= $label ?> <?= htmlspecialchars($name, ENT_QUOTES) ?>" data-type="klima" data-ip="<?= $id ?>" data-relay="<?= htmlspecialchars($klima['relay'], ENT_QUOTES) ?>" data-state="<?= htmlspecialchars($state) ?>" data-label="<?= $label ?>"<?= $online ? '' : ' disabled' ?>></button>
+        </div>
+        <div class="climate-panel">
+            <?php if ($online && $error): ?><div class="entry-alert">⚠️ <?= htmlspecialchars($error) ?></div><?php endif; ?>
+            <div class="climate-values<?= $online ? '' : ' climate-old' ?>">
+                <div><small>Pièce</small><b><?= $degrees($unit['room_temp'] ?? null) ?></b></div>
+                <div class="climate-target"><small>Consigne</small><b><?= $degrees($soll) ?></b></div>
+            </div>
+            <div class="climate-controls">
+                <select class="field" aria-label="Mode <?= $label ?> <?= htmlspecialchars($name, ENT_QUOTES) ?>" onchange="setKlimaMode('klima_<?= $id ?>', this)"<?= $online ? '' : ' disabled' ?>>
+                    <?php foreach ($unit['modes'] ?? [] as $m): ?>
+                    <option value="<?= htmlspecialchars($m) ?>"<?= $m === $mode ? ' selected' : '' ?>><?= htmlspecialchars(KLIMA_MODES[$m] ?? $m) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <?= render_setpoint_select($soll, (float)($unit['min'] ?? 16), (float)($unit['max'] ?? 30), !$online || $soll === null, $klima['label'] . ' ' . $name) ?>
+                <button type="button" class="device-btn" onclick="setRoomTemperature('klima_<?= $id ?>', this)"<?= $online && $soll !== null ? '' : ' disabled' ?>>OK</button>
+            </div>
+        </div>
+        <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
+    <?php if ($room['windows']): ?>
+    <div class="climate-windows">
+        <?php foreach ($room['windows'] as $rf => $window):
+            $live = $climate['devices'][$rf] ?? null;
+            $silent = get_radio_silence($live);
+        ?>
+        <div class="device climate-row">
+            <span class="device-icon" aria-hidden="true"><?= htmlspecialchars($window['icon']) ?></span>
+            <span class="device-name"><?= htmlspecialchars($window['label']) ?><?php if ($silent): ?><small><?= $silent ?></small><?php endif; ?></span>
+            <?php if (!empty($live['batt'])): ?><span class="chip chip-warn" role="img" aria-label="Pile faible" title="Pile faible">🪫</span><?php endif; ?>
+            <span class="chip<?= !empty($live['is_open']) ? ' chip-warn' : '' ?>"><?= empty($live['last_seen']) ? '--' : (!empty($live['is_open']) ? 'Ouvert' : 'Fermé') ?></span>
+        </div>
+        <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
+<?php
+}
+
+/** Objectifs du jour : choisis une fois par jour, puis gardés ; faits si la tâche a été validée aujourd'hui */
+function get_daily_goals(array $tasks_by_room) {
+    $daily = read_data('daily_tasks_cache.json');
+    $picked = ($daily['date'] ?? '') === date('Y-m-d') ? ($daily['tasks'] ?? []) : [];
+    if (!$picked && ($picked = pick_daily_tasks($tasks_by_room))) {
+        file_put_contents(dirname(__DIR__) . '/data/daily_tasks_cache.json', json_encode(['date' => date('Y-m-d'), 'tasks' => $picked], JSON_PRETTY_PRINT));
+    }
+    $goals = [];
+    foreach ($picked as $goal) {
+        $t = $tasks_by_room[$goal['room']][$goal['id']] ?? null; // une tâche supprimée disparaît
+        if ($t !== null) $goals[] = ['label' => $t['label'], 'room' => $goal['room'], 'done' => $t['last_done'] >= strtotime('today')];
+    }
+    return $goals;
+}
+
+/**
+ * Propreté d'un ensemble de tâches : moyenne pondérée par leur effort, 100 s'il n'y en a aucune.
+ * Une tâche très en retard compte au pire pour -100 %.
+ */
+function get_cleanliness(array $tasks) {
+    $sum = $effort = 0;
+    foreach ($tasks as $t) {
+        $weight = max(1, min(5, (int)($t['effort'] ?? 1)));
+        $sum += max(-100, get_task_score($t)) * $weight;
+        $effort += $weight;
+    }
+    return $effort > 0 ? round($sum / $effort) : 100;
+}
+
+/** Routeurs déclarés dans [System] ; le premier est le principal (DHCP) */
+function get_router_ips(array $rooms) {
+    $ips = [];
+    foreach ($rooms['System'] ?? [] as $key => $value) {
+        if (strpos($key, 'ip_routeur_') === 0 && filter_var($value, FILTER_VALIDATE_IP)) $ips[] = $value;
+    }
+    return $ips;
+}
+
+/** Appareils du réseau par statut, sans les routeurs ; acked : absents acquittés, sortis des autres groupes */
+function group_network_devices(array $devices, array $router_ips) {
+    $acks = get_network_acks($devices);
+    $groups = ['offline' => [], 'online' => [], 'unknown' => [], 'acked' => []];
+    foreach ($devices as $d) {
+        if (array_intersect($d['ips'], $router_ips)) continue;
+        $d['acked'] = $acks[network_ack_key($d)] ?? null;
+        $groups[$d['acked'] ? 'acked' : $d['status']][] = $d;
+    }
+    return $groups;
+}
+
+// --- Accueil seulement ---
+
+/** Niveau de crue relevé par Zabbix : [classe CSS, texte, date, retard s'il a plus de 24 h] */
+function get_flood_level($flood) {
+    if (!$flood || empty($flood['time'])) return ['crue-inconnu', '--', null, null];
+    $value = mb_strtolower(trim($flood['value']));
+    // Classes de la station : sehr niedrig, niedrig, normal, hoch, sehr hoch… Un mot inconnu est affiché tel quel, en gris
+    [$class, $text] = match (true) {
+        str_contains($value, 'niedrig')             => ['crue-bas', 'Bas'],
+        $value === 'normal'                         => ['crue-normal', 'Normal'],
+        $value === 'hoch'                           => ['crue-haut', 'Haut'],
+        str_contains($value, 'hoch')                => ['crue-tres-haut', 'Très haut'],
+        default                                     => ['crue-inconnu', $value === '' ? '--' : $flood['value']]
+    };
+    $late = time() - $flood['time'] > 86400 ? format_age($flood['time']) : null;
+    return [$class . ($late ? ' crue-perimee' : ''), $text, date('d/m/Y \à H:i', $flood['time']), $late];
+}
+
+/** Ce qui demande attention, le plus grave en premier : [[grave, texte, détail], …] */
+function get_watch_list(array $climate_rooms, array $climate, array $weather_rooms, array $network, array $groups, array $info) {
+    $list = [];
+    if (!$climate['cube_ok']) $list[] = [true, 'Cube 2 injoignable', 'Thermostats et fenêtres ne sont plus suivis'];
+    if ($network['zabbix']['error']) $list[] = [true, $network['zabbix']['error'], 'Les appareils hors ligne peuvent manquer'];
+    // Le Cube (son nom dans Zabbix) est déjà signalé ci-dessus
+    $offline = array_filter($groups['offline'], fn($d) => $climate['cube_ok'] || $d['name'] !== 'Cube');
+    if ($offline) {
+        $names = array_values(array_map(fn($d) => $d['name'] !== '' ? $d['name'] : ($d['ips'][0] ?? $d['mac']), $offline));
+        $critical = array_filter($offline, fn($d) => !empty($d['zabbix']['critical']));
+        $list[] = [(bool)$critical, 'Hors ligne : ' . implode(', ', array_slice($names, 0, 3)) . (count($names) > 3 ? ' et ' . (count($names) - 3) . ' de plus' : ''), $critical ? 'Dont un appareil critique' : ''];
+    }
+
+    $open = $details = $batteries = [];
+    foreach ($climate_rooms as $name => $room) {
+        $is_open = false;
+        foreach ($room['windows'] as $rf => $window) {
+            $live = $climate['devices'][$rf] ?? null;
+            if (!empty($live['batt'])) $batteries[] = $window['label'] . ' ' . $name;
+            if (empty($live['is_open']) || get_radio_silence($live)) continue;
+            if (str_contains(mb_strtolower($window['label']), 'fenêtre')) $is_open = true;
+            else $list[] = [true, $window['label'] . ' ouvert', $name];
+        }
+        $heating = [];
+        foreach ($room['valves'] as $rf => $valve) {
+            $live = $climate['devices'][$rf] ?? null;
+            if (!empty($live['batt'])) $batteries[] = $valve['label'] . ' ' . $name;
+            if ((int)($live['valve_pos'] ?? 0) > 0 && !get_radio_silence($live)) $heating[] = 'chauffage ouvert à ' . (int)$live['valve_pos'] . ' %';
+        }
+        foreach ($room['klimas'] as $klima) {
+            $unit = $climate['daikin'][$klima['id']] ?? [];
+            if (is_klima_online($unit) && strtoupper($unit['state'] ?? '') === 'ON') $heating[] = 'clim en mode ' . (KLIMA_MODES[$unit['mode'] ?? ''] ?? ($unit['mode'] ?? '--'));
+        }
+        if ($is_open) {
+            $open[] = $name;
+            if ($heating) $details[] = $name . ' : ' . implode(', ', $heating);
+        }
+    }
+    if ($open) $list[] = [true, (count($open) > 1 ? 'Fenêtres ouvertes : ' : 'Fenêtre ouverte : ') . implode(', ', $open), implode(' · ', $details)];
+
+    $air = $old = [];
+    foreach ($weather_rooms as $name => $group) {
+        $place = $group['outdoor'] ? 'Station extérieure' : $name;
+        foreach ($group['sensors'] as $s) {
+            $sensor = $place . (count($group['sensors']) > 1 ? ' (' . $s['label'] . ')' : '');
+            if ($s['stale']) $old[] = $sensor;
+            elseif ($s['co2'] > 1000) $air[$place] = $place . ' ' . $s['co2'] . ' ppm';
+            if ($s['battery'] !== null && $s['battery'] <= 30) $batteries[] = $sensor . ' ' . $s['battery'] . ' %';
+        }
+    }
+    if ($air) $list[] = [true, 'À aérer : ' . implode(', ', array_keys($air)), 'CO2 : ' . implode(', ', $air)];
+
+    $exploits = array_filter(array_merge([], ...array_column($info['groups'] ?? [], 'items')), fn($i) => $i['level'] === 'danger');
+    if ($exploits) {
+        $attacked = array_column(array_filter($exploits, fn($i) => $i['attacked']), 'name');
+        $list[] = [true, count($exploits) . ' logiciel' . (count($exploits) > 1 ? 's' : '') . ' avec exploit connu', $attacked ? 'Dont ' . implode(', ', $attacked) . ', déjà visé par de vraies attaques' : ''];
+    }
+    if ($old) $list[] = [false, 'Sans mesure récente', implode(', ', $old)];
+    if ($batteries) $list[] = [false, count($batteries) . ' pile' . (count($batteries) > 1 ? 's' : '') . ' faible' . (count($batteries) > 1 ? 's' : ''), implode(', ', $batteries)];
+
+    usort($list, fn($a, $b) => $b[0] <=> $a[0]);
+    return $list;
 }
