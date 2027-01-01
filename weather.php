@@ -194,28 +194,21 @@ $ecart = ($local_temp !== null && is_numeric($cloud_temp))
     : '--';
 ?>
 
+<div class="ember">
+
 <!-- 🌤️ BANDEAU OPEN-METEO -->
-<div class="room-card weather-card-full">
-    <div class="room-head">
-        <div class="room-title">
-            <span>☁️</span> OPEN-METEO
-        </div>
-        <div class="weather-head-badges">
-            <span class="badge badge-yellow">Δ <?= $ecart; ?>°C</span>
-            <?php if ($cloud_age): ?><span class="badge badge-yellow">⚠️ il y a <?= $cloud_age; ?></span><?php endif; ?>
-            <span class="badge badge-blue">Prévisions</span>
-        </div>
+<section class="card weather-banner">
+    <div class="card-head">
+        <span class="icon-tile" aria-hidden="true"><span>☁️</span></span><h2>Open-Meteo</h2>
+        <?php if ($cloud_age): ?><span class="badge badge-ember badge-warn">⚠️ il y a <?= $cloud_age; ?></span><?php endif; ?>
+        <span class="badge badge-ember" title="Écart avec la station extérieure">Δ <?= $ecart; ?>°C</span>
     </div>
-    <div class="weather-body">
-        <div class="weather-now">
-            <div class="temp-display">
-                <div class="temp-val"><?= $cloud_temp; ?><span class="temp-unit">°C</span></div>
-            </div>
-            <div class="info-row">
-                <div class="badge-info badge-blue"><?= $wmo_info['icon']; ?> <?= $wmo_info['label']; ?></div>
-                <div class="badge-info badge-blue">💧 HUM: <?= $cloud_hum; ?>%</div>
-                <div class="badge-info badge-blue">💨 VENT: <?= $cloud_wind; ?> km/h</div>
-            </div>
+    <div class="weather-now">
+        <div class="reading"><?= $cloud_temp; ?><span>°C</span></div>
+        <div class="chip-list">
+            <span class="chip"><i><?= $wmo_info['icon']; ?></i> <?= $wmo_info['label']; ?></span>
+            <span class="chip"><i>💧</i> Humidité <?= $cloud_hum; ?> %</span>
+            <span class="chip"><i>💨</i> Vent <?= $cloud_wind; ?> km/h</span>
         </div>
         <div class="forecast-grid">
             <?php 
@@ -229,15 +222,16 @@ $ecart = ($local_temp !== null && is_numeric($cloud_temp))
             ?>
             <div class="forecast-item">
                 <div class="forecast-time"><?= date("H:00", strtotime("+$i hour")); ?></div>
-                <div class="forecast-temp"><?= $f_icon; ?> <?= $ft; ?>°</div>
+                <div class="forecast-icon"><?= $f_icon; ?></div>
+                <div class="forecast-temp"><?= $ft; ?>°</div>
             </div>
             <?php endfor; ?>
         </div>
     </div>
-</div>
+</section>
 
 <!-- 🌡️ GRILLE UNIFIÉE REGROUPÉE PAR PIÈCE -->
-<div class="weather-grid">
+<div class="card-grid">
     <?php if (!empty($grouped_rooms)): ?>
         <?php foreach ($grouped_rooms as $group):
             $sensors = $group['sensors'];
@@ -274,31 +268,26 @@ $ecart = ($local_temp !== null && is_numeric($cloud_temp))
             }
 
             if ($is_garten) {
-                $displayTitle = 'STATION A.S.H.E.S.';
+                $displayTitle = 'Station A.S.H.E.S.';
                 $badgeText = 'Extérieur';
-                $badgeClass = 'badge-blue';
                 $icon = $rooms['Jardin']['icon'] ?? $rooms['Maison']['icon'] ?? '🏡';
-                $card_extra_class = 'weather-card-outdoor';
+                $card_extra_class = ' card-outdoor';
             } else {
                 $displayTitle = $room_name;
                 $badgeText = ($sensor_count > 1) ? "Δ {$delta_temp}°C" : 'Intérieur';
-                $badgeClass = ($sensor_count > 1) ? 'badge-yellow' : 'badge-blue';
                 $icon = $rooms[$room_name]['icon'] ?? '🌡️';
-                $card_extra_class = '';
+                // Plusieurs sondes : une carte large laisse la place au détail
+                $card_extra_class = ($sensor_count > 1 && !empty($rooms[$room_name]['wide_display'])) ? ' card-wide' : '';
             }
         ?>
-        <div class="room-card weather-card <?= $card_extra_class; ?>">
-            <div class="room-head">
-                <div class="room-title">
-                    <span><?= $icon; ?></span> <?= mb_strtoupper(htmlspecialchars($displayTitle)); ?>
-                </div>
-                <span class="badge <?= $badgeClass; ?>"><?= $badgeText; ?></span>
+        <section class="card<?= $card_extra_class; ?>">
+            <div class="card-head">
+                <span class="icon-tile" aria-hidden="true"><span><?= $icon; ?></span></span><h2><?= htmlspecialchars($displayTitle); ?></h2>
+                <span class="badge badge-ember"><?= $badgeText; ?></span>
             </div>
 
             <div class="weather-body">
-                <div class="temp-display">
-                    <div class="temp-val"><?= $avg_temp; ?><span class="temp-unit">°C</span></div>
-                </div>
+                <div class="reading"><?= $avg_temp; ?><span>°C</span></div>
 
                 <?php if ($sensor_count === 1): 
                     $s = $sensors[0];
@@ -307,58 +296,56 @@ $ecart = ($local_temp !== null && is_numeric($cloud_temp))
                     $battery = $s['resolved_battery'];
                 ?>
                     <!-- AFFICHAGE CLASSIQUE (1 CAPTEUR) -->
-                    <div class="info-row">
+                    <div class="chip-list">
                         <?php if (!empty($s['stale'])): ?>
-                            <div class="badge-info badge-orange">⚠️ il y a <?= $s['stale']; ?></div>
+                            <span class="chip chip-warn">⚠️ il y a <?= $s['stale']; ?></span>
                         <?php endif; ?>
                         <?php if ($battery !== null): ?>
-                            <div class="badge-info <?= ($battery <= 20) ? 'badge-orange' : ''; ?>">
-                                <?= ($battery <= 20) ? '🪫' : '🔋'; ?> <?= $battery; ?>%
-                            </div>
+                            <span class="chip<?= ($battery <= 20) ? ' chip-warn' : ''; ?>" title="Batterie"><i><?= ($battery <= 20) ? '🪫' : '🔋'; ?></i> <?= $battery; ?> %</span>
                         <?php else: ?>
-                            <div class="badge-info badge-blue" title="Alimenté par câble / Secteur">⚡ Secteur</div>
+                            <span class="chip" title="Alimenté par câble / Secteur"><i>⚡</i> Secteur</span>
                         <?php endif; ?>
 
-                        <div class="badge-info badge-blue">💧 HUM: <?= $hum; ?>%</div>
+                        <span class="chip"><i>💧</i> Humidité <?= $hum; ?> %</span>
 
                         <?php if (!empty($co2)): ?>
-                            <div class="badge-info <?= ($co2 > 1000) ? 'badge-orange' : ''; ?>">CO2: <?= $co2; ?> ppm</div>
+                            <span class="chip<?= ($co2 > 1000) ? ' chip-warn' : ''; ?>">CO2 <?= $co2; ?> ppm</span>
                         <?php endif; ?>
 
                         <?php if ($is_garten): ?>
-                            <div class="badge-info">📍 Sangenstedt</div>
+                            <span class="chip"><i>📍</i> Sangenstedt</span>
                         <?php endif; ?>
                     </div>
 
                 <?php else: ?>
                     <!-- AFFICHAGE MULTI-CAPTEURS (MOYENNE + DÉTAIL DES SONDES) -->
-                    <div class="probe-list">
+                    <ul class="probe-list">
                         <?php foreach ($sensors as $s): 
                             $st = (isset($s['temp']) && is_numeric($s['temp'])) ? number_format($s['temp'], 1, '.', '') . '°' : '--';
                             $sh = $s['hum'] ?? '--';
                             $sco2 = $s['co2'] ?? null;
                             $sbatt = $s['resolved_battery'];
                         ?>
-                        <div class="probe-row">
-                            <span class="probe-name"><?= htmlspecialchars($s['resolved_label']); ?><?php if (!empty($s['stale'])): ?> <small>⚠️ il y a <?= $s['stale']; ?></small><?php endif; ?></span>
-                            <div class="probe-values">
-                                <span class="probe-temp"><?= $st; ?></span>
-                                <span class="probe-info">💧<?= $sh; ?>%</span>
-                                <?php if (!empty($sco2)): ?>
-                                    <span class="<?= ($sco2 > 1000) ? 'probe-alert' : 'probe-info'; ?>">CO2:<?= $sco2; ?></span>
-                                <?php endif; ?>
-                                <?php if ($sbatt !== null): ?>
-                                    <span class="probe-batt"><?= ($sbatt <= 20) ? '🪫' : '🔋'; ?><?= $sbatt; ?>%</span>
-                                <?php endif; ?>
-                            </div>
-                        </div>
+                        <li class="probe-row">
+                            <span class="probe-name"><?= htmlspecialchars($s['resolved_label']); ?><?php if (!empty($s['stale'])): ?> <small class="probe-alert">⚠️ il y a <?= $s['stale']; ?></small><?php endif; ?></span>
+                            <?php if (!empty($sco2)): ?>
+                                <span<?= ($sco2 > 1000) ? ' class="probe-alert"' : ''; ?>>CO2 <?= $sco2; ?></span>
+                            <?php endif; ?>
+                            <span><i>💧</i><?= $sh; ?> %</span>
+                            <?php if ($sbatt !== null): ?>
+                                <span<?= ($sbatt <= 20) ? ' class="probe-alert"' : ''; ?>><i><?= ($sbatt <= 20) ? '🪫' : '🔋'; ?></i><?= $sbatt; ?> %</span>
+                            <?php endif; ?>
+                            <span class="probe-temp"><?= $st; ?></span>
+                        </li>
                         <?php endforeach; ?>
-                    </div>
+                    </ul>
                 <?php endif; ?>
             </div>
-        </div>
+        </section>
         <?php endforeach; ?>
     <?php endif; ?>
+</div>
+
 </div>
 
 <?php include("footer.php"); ?>

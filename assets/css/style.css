@@ -393,7 +393,7 @@ body {
         rgba(33, 29, 26, .88);
     box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
 }
-.card::before { content: ""; position: absolute; inset: 0 18% auto; height: 1px; background: linear-gradient(90deg, transparent, rgb(255, 165, 45), transparent); }
+.card::before { content: ""; position: absolute; inset: 0 18% auto; height: 1px; background: linear-gradient(90deg, transparent, rgb(var(--glow, 255, 165, 45)), transparent); }
 .card-wide { grid-column: span 2; }
 .card-head { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
 .card-head h2 { flex: 1; margin: 0; font-size: 17px; font-weight: 650; text-transform: uppercase; color: #ffcb72; }
@@ -1008,49 +1008,55 @@ body {
    ☁️ WEATHER HUB (weather.php)
    ===================================================================== */
 
-.weather-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: 20px;
-    margin-bottom: 25px;
+.weather-banner { margin-bottom: 18px; }
+.weather-now { display: flex; align-items: center; gap: 14px 28px; padding: 16px; }
+.weather-now .chip-list { flex: 1; justify-content: flex-start; }
+
+/* Mesure principale d'une carte */
+.reading { flex: none; font-size: 46px; font-weight: 700; line-height: 1; text-align: center; }
+.reading span { margin-left: 3px; font-size: 18px; vertical-align: super; color: var(--gold); }
+
+/* Étiquettes : neutres, et orange vif si la valeur demande attention */
+.chip-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.chip { padding: 3px 10px; border: 1px solid var(--line); border-radius: 20px; background: rgba(0, 0, 0, .22); color: #cfc4b9; font-size: 13px; white-space: nowrap; }
+.chip i, .probe-row i, .forecast-icon { font-style: normal; filter: var(--tint); }
+.chip-warn, .badge-ember.badge-warn { color: #ffb087; font-weight: 650; background: rgba(255, 80, 20, .2); border-color: rgba(255, 98, 20, .7); }
+
+.forecast-grid { flex: none; display: grid; grid-template-columns: repeat(4, 72px); gap: 8px; }
+.forecast-item { padding: 7px 4px; border: 1px solid var(--line); border-radius: 10px; background: rgba(0, 0, 0, .22); text-align: center; }
+.forecast-time { color: var(--muted); font-size: 12px; }
+.forecast-icon { font-size: 20px; }
+.forecast-temp { font-weight: 650; }
+
+/* Cartes des pièces ; la station extérieure a une lueur froide */
+.weather-body { display: flex; flex-direction: column; gap: 14px; padding: 18px 16px; }
+.card-wide .weather-body { flex-direction: row; align-items: center; padding: 0 0 0 16px; }
+.card-wide .weather-body .reading { flex: 1; }
+.card-wide .weather-body .probe-list { flex: 1.8; }
+.card-outdoor { --glow: 150, 175, 205; }
+
+/* Détail des sondes d'une pièce */
+.probe-list { list-style: none; margin: 0; padding: 0; }
+.probe-row { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 4px 16px 4px 0; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; white-space: nowrap; }
+.probe-row:last-child { border-bottom: 0; }
+.probe-name { flex: 1; color: var(--text); font-size: 15px; white-space: normal; }
+.probe-row .probe-alert { color: #ff9a63; font-weight: 650; }
+.probe-temp { min-width: 44px; text-align: right; color: var(--gold); font-size: 15px; font-weight: 650; }
+
+@media (max-width: 900px) {
+    .weather-now { flex-wrap: wrap; }
+    .forecast-grid { flex: 1 0 100%; grid-template-columns: repeat(4, 1fr); }
+}
+@media (max-width: 600px) {
+    .weather-banner { margin-bottom: 12px; }
+    .weather-now .reading, .weather-now .chip-list { flex: 1 0 100%; justify-content: center; }
+    .card-wide .weather-body { flex-direction: column; align-items: stretch; padding: 18px 0 0 16px; }
+    .card-wide .weather-body .reading { padding-right: 16px; }
+    .probe-row { flex-wrap: wrap; justify-content: flex-end; gap: 2px 9px; }
+    .probe-name { flex: 1 0 auto; } /* passe sur sa propre ligne si tout ne tient pas */
 }
 
-.weather-body {
-    padding: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.temp-display {
-    background: #191413;
-    border-radius: var(--radius-md);
-    padding: 15px;
-    text-align: center;
-    border: 1px solid var(--border);
-}
-
-.temp-val {
-    font-size: 3rem;
-    font-weight: 900;
-    color: #fff;
-    line-height: 1;
-}
-
-.temp-unit {
-    font-size: 1.2rem;
-    color: var(--orange);
-    vertical-align: super;
-    margin-left: 2px;
-}
-
-.info-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 5px;
-}
-
+/* --- ÉTIQUETTES DE L'ANCIEN DESIGN (router.php, info.php) --- */
 .badge-info {
     background: rgba(0, 0, 0, 0.3);
     color: #ccc;
@@ -1069,49 +1075,6 @@ body {
 .badge-info.badge-orange {
     color: var(--orange);
     border-color: rgba(255, 145, 0, 0.4);
-}
-
-.forecast-grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 8px;
-    margin-top: 10px;
-}
-
-.forecast-item {
-    background: rgba(0, 0, 0, 0.2);
-    padding: 8px 4px;
-    border-radius: var(--radius-sm);
-    text-align: center;
-    border: 1px solid var(--border);
-}
-
-.forecast-time {
-    color: #888;
-    font-size: 0.65rem;
-    font-weight: bold;
-}
-
-.forecast-temp {
-    color: #fff;
-    font-size: 0.9rem;
-    font-weight: 900;
-    margin-top: 2px;
-}
-
-/* --- OPEN-METEO BANNER PLEINE LARGEUR (LISERÉ JAUNE A.S.H.E.S.) --- */
-.weather-card-full {
-    margin-bottom: 25px;
-    border: 1px solid rgba(255, 214, 0, 0.3);
-    border-top: 3px solid #ff9800;
-    box-shadow: 0 6px 15px rgba(0, 0, 0, 0.15);
-}
-
-/* --- MODULE OUTDOOR (WEATHER HUB) --- */
-.weather-card-outdoor {
-    border-color: rgba(0, 230, 118, 0.3) !important;
-    border-top: 3px solid var(--green) !important;
-    box-shadow: 0 6px 15px rgba(0, 230, 118, 0.08) !important;
 }
 
 /* --- COULEURS DE TEXTE --- */
@@ -1134,20 +1097,6 @@ body {
 .goal-done { opacity: 0.6; }
 .goal-done .task-suggestion-label { text-decoration: line-through; }
 .task-details { font-size: 0.75rem; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-/* --- WETTER : BANDEAU & DÉTAIL DES SONDES --- */
-.weather-head-badges { display: flex; align-items: center; gap: 10px; }
-.weather-now { display: flex; justify-content: space-around; align-items: center; flex-wrap: wrap; gap: 15px; }
-.weather-now .temp-display { min-width: 220px; }
-.probe-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; width: 100%; }
-.probe-row { display: flex; justify-content: space-between; align-items: center; padding: 5px 10px; background: rgba(255, 255, 255, 0.04); border-radius: 6px; font-size: 0.85em; }
-.probe-name { font-weight: 600; opacity: 0.9; }
-.probe-name small { color: #e67e22; }
-.probe-values { display: flex; align-items: center; gap: 8px; }
-.probe-temp { font-weight: bold; color: #f5b041; }
-.probe-info { opacity: 0.8; }
-.probe-alert { color: #e67e22; font-weight: bold; }
-.probe-batt { font-size: 0.85em; opacity: 0.75; }
 
 /* --- STROM --- */
 .room-card.critical-box { border: 2px solid var(--red); padding: 20px; text-align: center; }
