@@ -1,5 +1,5 @@
 /**
- * S.H.A. 2026 - Fonctions JavaScript Core
+ * A.S.H.E.S. 2026 - Fonctions JavaScript Core
  */
 
 // --- ÉTAT GLOBAL ---
@@ -36,6 +36,7 @@ function startAutoRefresh() {
 
                 if (newContainer && currentContainer) {
                     currentContainer.innerHTML = newContainer.innerHTML;
+                    applyExpectedStates();
                 }
             })
             .catch(error => {
@@ -47,9 +48,33 @@ function startAutoRefresh() {
 // ==========================================
 // CONTRÔLE DES APPAREILS (STECKDOSEN / LIGHTS)
 // ==========================================
+// État demandé, affiché d'avance tant que le cache MQTT ne l'a pas confirmé (ligne rougeoyante).
+// Passé ce délai, l'état réel reprend la main : un PC met du temps à s'éteindre ou à démarrer,
+// et certains modules ne publient leur état qu'une fois par minute.
+const EXPECTED_STATE_MS = 90000;
+const expectedStates = new Map();
+const deviceKey = btn => btn.getAttribute('data-ip') + '|' + btn.getAttribute('data-relay');
+
+function expectDeviceState(btn, state) {
+    expectedStates.set(deviceKey(btn), { state, until: Date.now() + EXPECTED_STATE_MS });
+}
+
+// Après chaque refresh : le HTML reçu peut encore contenir l'ancien état
+function applyExpectedStates() {
+    document.querySelectorAll('.switch[data-state]').forEach(btn => {
+        const expected = expectedStates.get(deviceKey(btn));
+        if (!expected) return;
+        if (btn.getAttribute('data-state') === expected.state || Date.now() > expected.until) {
+            expectedStates.delete(deviceKey(btn));
+        } else {
+            updateDeviceUI(btn, btn.closest('.device'), expected.state);
+        }
+    });
+}
+
 function initDeviceToggles() {
     document.addEventListener('click', function(event) {
-        var btn = event.target.closest('.toggle-btn');
+        var btn = event.target.closest('.toggle-btn, .switch');
         
         // Stoppe l'exécution si ce n'est pas un contrôleur d'appareil
         if (!btn || !btn.hasAttribute('data-state')) return;
@@ -62,14 +87,19 @@ function initDeviceToggles() {
         var mqtt_name = btn.getAttribute('data-mqtt') || '';  
 
         var nextAction = (currentState === 'ON') ? 'OFF' : 'ON';
-        var devRow = btn.closest('.dev-row');
+        var devRow = btn.closest('.dev-row, .device');
 
         if (nextAction === 'OFF') {
-            var confirmCut = confirm("⚠️ Sécurité S.H.A. : veux-tu vraiment ÉTEINDRE « " + label + " » ?");
+            var confirmCut = confirm("⚠️ Sécurité A.S.H.E.S. : veux-tu vraiment ÉTEINDRE « " + label + " » ?");
             if (!confirmCut) return;
         }
 
-        btn.style.opacity = "0.5";
+        if (btn.classList.contains('switch')) {
+            expectDeviceState(btn, nextAction);
+            updateDeviceUI(btn, devRow, nextAction);
+        } else {
+            btn.style.opacity = "0.5";
+        }
         btn.disabled = true;
 
         var formData = new FormData();
@@ -103,13 +133,17 @@ function initDeviceToggles() {
             if (data.success) {
                 updateDeviceUI(btn, devRow, data.new_state || nextAction);
             } else {
+                expectedStates.delete(deviceKey(btn));
+                updateDeviceUI(btn, devRow, currentState);
                 alert("❌ Échec : " + (data.message || "Erreur de communication."));
             }
         })
         .catch(error => {
             btn.style.opacity = "1";
             btn.disabled = false;
-            // Résultat inconnu : on garde l'état affiché, le refresh de 10s fera foi
+            // Résultat inconnu : on revient à l'état d'avant le clic, le refresh de 10s fera foi
+            expectedStates.delete(deviceKey(btn));
+            updateDeviceUI(btn, devRow, currentState);
             alert("❌ Échec : " + error.message);
         });
     });
@@ -146,7 +180,7 @@ async function runScenario(name) {
     if (scenarioRunning) return;
 
     const scenario = SCENARIOS[name];
-    const findBtn = label => [...document.querySelectorAll('.toggle-btn[data-state]')]
+    const findBtn = label => [...document.querySelectorAll('.switch[data-state]')]
         .find(b => b.getAttribute('data-label') === label);
     const isActive = findBtn(scenario.marker)?.getAttribute('data-state') === 'ON';
     if (isActive && !confirm(scenario.confirmOff)) return;
@@ -154,7 +188,7 @@ async function runScenario(name) {
 
     // Le rafraîchissement auto remplace la carte : on la recherche à chaque message
     const show = text => {
-        const desc = document.querySelector(`#scenario-${name} .macro-desc`);
+        const desc = document.querySelector(`#scenario-${name} small`);
         if (desc) desc.textContent = text;
     };
     const errors = [];
@@ -184,7 +218,10 @@ async function runScenario(name) {
             if (!data.success) throw new Error(data.message || 'Erreur de communication');
 
             const current = findBtn(step.label);
-            if (current) updateDeviceUI(current, current.closest('.dev-row'), step.action);
+            if (current) {
+                expectDeviceState(current, step.action);
+                updateDeviceUI(current, current.closest('.device'), step.action);
+            }
         } catch (err) {
             // Un appareil en panne ne bloque pas la suite du scénario
             errors.push(`${step.label}: ${err.message}`);
@@ -197,67 +234,33 @@ async function runScenario(name) {
 }
 
 function updateDeviceUI(btn, devRow, state) {
-    var statusText = devRow ? devRow.querySelector('.status-text') : null;
+    const isOn = state === 'ON';
 
-    if (state === 'ON') {
-        btn.className = "toggle-btn btn-on";
-        btn.textContent = "OFF";
-        btn.setAttribute('data-state', 'ON');
-
-        if (devRow) devRow.className = "dev-row state-on";
-        if (statusText) {
-            statusText.className = "status-text on";
-            statusText.innerHTML = "🟢 ON";
-        }
-    } else {
-        btn.className = "toggle-btn btn-off";
-        btn.textContent = "ON";
-        btn.setAttribute('data-state', 'OFF');
-
-        if (devRow) devRow.className = "dev-row state-off";
-        if (statusText) {
-            statusText.className = "status-text off";
-            statusText.innerHTML = "⚫ OFF";
-        }
+    // Nouveau design (steckdose.php) : interrupteur dans une ligne .device
+    if (btn.classList.contains('switch')) {
+        if (devRow.classList.contains('offline')) return; // état inconnu : le refresh fera foi
+        btn.setAttribute('data-state', isOn ? 'ON' : 'OFF');
+        btn.setAttribute('aria-checked', isOn);
+        devRow.classList.toggle('wait', expectedStates.has(deviceKey(btn)));
+        devRow.classList.toggle('on', isOn);
+        updateRoomBadge(devRow.closest('.card'));
+        return;
     }
+
+    // Ancien design (climatisation dans heiz.php)
+    btn.setAttribute('data-state', isOn ? 'ON' : 'OFF');
+    btn.className = isOn ? "toggle-btn btn-on" : "toggle-btn btn-off";
+    btn.textContent = isOn ? "OFF" : "ON";
+    if (devRow) devRow.className = isOn ? "dev-row state-on" : "dev-row state-off";
 }
 
-// DIMMER LOGIC
-document.addEventListener('click', function(e) {
-    if (e.target && e.target.classList.contains('toggle-btn')) {
-        const btn = e.target;
-        const type = btn.getAttribute('data-type');
-        const ip = btn.getAttribute('data-ip');
-        const currentState = btn.getAttribute('data-state');
-        const isDimmable = btn.getAttribute('data-dimmable') === '1'; 
-
-        if ((type === 'light' || type === 'light_p') && isDimmable) {
-            const row = btn.closest('.dev-row');
-            if (!row) return;
-
-            const statusContainer = row.querySelector('.status-container');
-            if (!statusContainer) return;
-
-            if (currentState === 'OFF') {
-                if (!statusContainer.querySelector('.direct-dimmer-block')) {
-                    const dimmerHtml = `
-                        <span class="direct-dimmer-block">
-                            <input type="range" min="0" max="100" value="100" class="dimmer-range" oninput="this.nextElementSibling.innerText = this.value + '%'" onchange="sendOBKDimmer('${ip}', 'dimmer', this.value)">
-                            <span class="dimmer-percent">100%</span>
-                        </span>
-                    `;
-                    statusContainer.insertAdjacentHTML('beforeend', dimmerHtml);
-                }
-            }
-            else if (currentState === 'ON') {
-                const dimmerBlock = statusContainer.querySelector('.direct-dimmer-block');
-                if (dimmerBlock) {
-                    dimmerBlock.remove();
-                }
-            }
-        }
-    }
-});
+// Mêmes textes que le rendu PHP de steckdose.php
+function updateRoomBadge(card) {
+    const count = card.querySelectorAll('.device.on').length;
+    const badge = card.querySelector('.badge');
+    badge.textContent = count ? `🔥 ${count} ${count > 1 ? 'actifs' : 'actif'}` : 'Inactif';
+    badge.classList.toggle('badge-none', !count);
+}
 
 function sendOBKDimmer(ip, action, value) {
     const formData = new FormData();
@@ -541,12 +544,41 @@ function urlBase64ToUint8Array(base64String) {
     return Uint8Array.from([...rawData].map((char) => char.charCodeAt(0)));
 }
 
+// Menu latéral : <dialog>, donc Échap et le blocage de la page sont gérés par le navigateur
 function toggleSHA() {
-    const sidebar = document.getElementById('sidebar');
-    const overlay = document.getElementById('overlay');
-    sidebar.classList.toggle('active');
-    overlay.classList.toggle('active');
-    document.body.style.overflow = sidebar.classList.contains('active') ? 'hidden' : '';
+    const menu = document.getElementById('sidebar');
+    if (menu.open) menu.close(); else menu.showModal();
+}
+
+// Un clic à côté du menu le ferme
+function initMenu() {
+    const menu = document.getElementById('sidebar');
+    menu.addEventListener('click', e => {
+        if (e.target === menu && e.clientX < menu.getBoundingClientRect().left) menu.close();
+    });
+}
+
+// Braises du fond : réglage mémorisé sur chaque appareil
+function initEmbers() {
+    const backdrop = document.querySelector('.backdrop');
+    const btn = document.getElementById('embers');
+
+    const show = on => {
+        btn.setAttribute('aria-checked', on);
+        backdrop.replaceChildren(...Array.from({ length: on ? 22 : 0 }, (_, k) => {
+            const ember = document.createElement('i'), r = Math.random;
+            const left = k % 2 ? r() * 26 : 74 + r() * 26; // sur les bords, pas derrière les cartes
+            ember.style.cssText = `--x:${left}%;--s:${2 + r() * 3}px;--d:${11 + r() * 13}s;--w:${-r() * 24}s`;
+            return ember;
+        }));
+    };
+
+    show(localStorage.getItem('embers') !== 'off');
+    btn.addEventListener('click', () => {
+        const on = btn.getAttribute('aria-checked') !== 'true';
+        localStorage.setItem('embers', on ? 'on' : 'off');
+        show(on);
+    });
 }
 
 document.addEventListener("click", function(e) {
@@ -632,3 +664,5 @@ function forcePurgeCache() {
 // ==========================================
 document.addEventListener("DOMContentLoaded", initDeviceToggles);
 document.addEventListener("DOMContentLoaded", startAutoRefresh);
+document.addEventListener("DOMContentLoaded", initMenu);
+document.addEventListener("DOMContentLoaded", initEmbers);

@@ -13,13 +13,13 @@ if (file_exists($version_path)) {
 <footer class="sha-footer">
     <div class="footer-container">
         <div class="footer-left">
-            <span class="ashes-glossary">A.S.H.E.S.</span> 🐦‍🔥 <span>2027</span> 
+            <span class="phoenix" aria-hidden="true"></span><span><span class="ashes-glossary">A.S.H.E.S.</span> 2027</span>
         </div>
         
         <div class="footer-right">
-            <span class="status-item">⚙️ <?php echo $display_version; ?></span>
-            <span class="status-item" title="Temps de génération de la page par le serveur">⚡ <?php echo round((microtime(true) - $_SERVER['REQUEST_TIME_FLOAT']) * 1000); ?> ms</span>
-            <span class="status-item">🕒 <?php echo date('H:i'); ?></span>
+            <span>⚙️ <?php echo $display_version; ?></span>
+            <span title="Temps de génération de la page par le serveur">⚡ <?php echo round((microtime(true) - $_SERVER['REQUEST_TIME_FLOAT']) * 1000); ?> ms</span>
+            <span title="Heure de chargement">🕐 <?php echo date('H:i'); ?></span>
         </div>
     </div>
 </footer>

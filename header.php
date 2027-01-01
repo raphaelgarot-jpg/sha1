@@ -33,14 +33,13 @@ $rooms = parse_ini_file($config_path, true);
 </head>
 <body>
 
+<div class="backdrop" aria-hidden="true"></div>
+
 <?php include("menu.php"); ?>
 
 <header class="sha-header">
-    <div class="header-spacer"></div>
-    <div class="header-title"><span class="ashes-glossary">A.S.H.E.S.</span> v0.8</div>
-    <div class="hamburger-btn" onclick="toggleSHA()">
-        <span></span><span></span><span></span>
-    </div>
+    <div class="header-title"><span class="phoenix" aria-hidden="true"></span><span class="ashes-glossary"><b>A.S.H.E.S. V0.8</b></span></div>
+    <button type="button" class="burger" onclick="toggleSHA()" aria-label="Ouvrir le menu" aria-haspopup="dialog">☰</button>
 </header>
 
 <main class="container">

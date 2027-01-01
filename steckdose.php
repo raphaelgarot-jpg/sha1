@@ -89,37 +89,37 @@ if (is_array($rooms)) {
         }
 
         if (empty($dev_list)) continue;
-        $is_wide = !empty($data['wide_display']);
-        $card_class = $is_wide ? "room-card room-card-wide" : "room-card";
-        $body_class = $is_wide ? "room-body grid-2-columns" : "room-body flex-column";
+        $card_class = !empty($data['wide_display']) ? "card card-wide" : "card";
+        $badge_class = $room_active_count ? "badge badge-ember" : "badge badge-ember badge-none";
+        // Mêmes textes que updateRoomBadge() dans functions.js
+        $badge_text = $room_active_count ? '🔥 ' . $room_active_count . ($room_active_count > 1 ? ' actifs' : ' actif') : 'Inactif';
 
-        $rendered_cards_html .= '<div class="' . $card_class . '">';
-        $rendered_cards_html .= '  <div class="room-head"><div class="room-title"><span>' . ($data['icon'] ?? '🏠') . '</span> ' . strtoupper($name) . '</div><span class="badge badge-blue">🔌 ' . $room_active_count . ($room_active_count > 1 ? ' actifs' : ' actif') . '</span></div>';
-        $rendered_cards_html .= '  <div class="' . $body_class . '">';
+        $rendered_cards_html .= '<section class="' . $card_class . '">';
+        $rendered_cards_html .= '  <div class="card-head"><span class="icon-tile" aria-hidden="true"><span>' . ($data['icon'] ?? '🏠') . '</span></span><h2>' . $name . '</h2><span class="' . $badge_class . '">' . $badge_text . '</span></div>';
+        $rendered_cards_html .= '  <ul class="device-list">';
 
         foreach ($dev_list as $d) {
             $is_on = ($d['state'] === 'ON');
-            $row_class = $d['offline'] ? "dev-row offline" : ($is_on ? "dev-row state-on" : "dev-row state-off");
+            $label = htmlspecialchars($d['label'], ENT_QUOTES);
+            $row_class = $d['offline'] ? "device offline" : ($is_on ? "device on" : "device");
 
-            $rendered_cards_html .= '      <div class="' . $row_class . '">';
-            $rendered_cards_html .= '          <span class="dev-name"><span>' . $d['icon'] . ' ' . $d['label'] . '</span>';
+            $rendered_cards_html .= '      <li class="' . $row_class . '">';
+            $rendered_cards_html .= '          <span class="device-icon" aria-hidden="true">' . $d['icon'] . '</span><span class="device-name">' . $label . '</span>';
 
-            $rendered_cards_html .= '          <span class="status-container">';
-            $rendered_cards_html .= '              <span class="status-text ' . ($d['offline'] ? 'offline' : ($is_on ? 'on' : 'off')) . '">' . ($d['offline'] ? '⚠️ Hors ligne' : ($is_on ? '🟢 ON' : '⚫ OFF')) . '</span>';
-
-            // Rendu de la tirette en ligne directe sans fioritures (si ON)
-            if ($is_on && $d['dimmable']) {
-                $rendered_cards_html .= '          <span class="direct-dimmer-block">';
-                $rendered_cards_html .= '              <input type="range" min="0" max="100" value="' . $d['dimmer'] . '" class="dimmer-range" oninput="this.nextElementSibling.innerText = this.value + \'%\'" onchange="sendOBKDimmer(\'' . $d['ip'] . '\', \'dimmer\', this.value)">';
-                $rendered_cards_html .= '              <span class="dimmer-percent">' . $d['dimmer'] . '%</span>';
-                $rendered_cards_html .= '          </span>';
+            if ($d['offline']) {
+                $rendered_cards_html .= '      <span class="offline-tag">Hors ligne</span>';
+            } elseif ($d['dimmable']) {
+                // Toujours présent : le CSS ne le montre que si l'appareil est allumé
+                $rendered_cards_html .= '      <span class="dimmer">';
+                $rendered_cards_html .= '          <input type="range" min="0" max="100" value="' . $d['dimmer'] . '" class="dimmer-range" aria-label="Intensité ' . $label . '" oninput="this.nextElementSibling.innerText = this.value + \'%\'" onchange="sendOBKDimmer(\'' . $d['ip'] . '\', \'dimmer\', this.value)">';
+                $rendered_cards_html .= '          <span class="dimmer-percent">' . $d['dimmer'] . '%</span>';
+                $rendered_cards_html .= '      </span>';
             }
 
-            $rendered_cards_html .= '          </span></span>';
-            $rendered_cards_html .= '          <button class="toggle-btn ' . ($is_on ? 'btn-on' : 'btn-off') . '" data-type="' . $d['type'] . '" data-ip="' . $d['ip'] . '" data-relay="' . $d['relay'] . '" data-mqtt="' . $d['mqtt_name'] . '" data-dimmable="' . ($d['dimmable'] ? '1' : '0') . '" data-state="' . $d['state'] . '" data-label="' . htmlspecialchars($d['label'], ENT_QUOTES) . '">' . ($is_on ? 'OFF' : 'ON') . '</button>';
-            $rendered_cards_html .= '      </div>';
+            $rendered_cards_html .= '          <button type="button" class="switch" role="switch" aria-checked="' . ($is_on ? 'true' : 'false') . '" aria-label="' . $label . '"' . ($d['offline'] ? ' disabled' : '') . ' data-type="' . $d['type'] . '" data-ip="' . $d['ip'] . '" data-relay="' . $d['relay'] . '" data-mqtt="' . $d['mqtt_name'] . '" data-state="' . $d['state'] . '" data-label="' . $label . '"></button>';
+            $rendered_cards_html .= '      </li>';
         }
-        $rendered_cards_html .= '  </div></div>';
+        $rendered_cards_html .= '  </ul></section>';
     }
 }
 
@@ -127,33 +127,34 @@ if (is_array($rooms)) {
 $is_on = fn($label) => ($device_states[$label] ?? 'OFF') === 'ON';
 $gaming_devices = ['PC Raf', 'PC Écrans', 'Lumière gaming Raf'];
 $gaming_on = count(array_filter($gaming_devices, $is_on));
+// [texte affiché, valeur de aria-pressed dont dépend la couleur]
 if ($gaming_on === 0) {
-    $gaming_status = ['⚫ INACTIF', '#8e7d7b'];
+    $gaming_status = ['🌑 INACTIF', 'false'];
 } elseif ($gaming_on === count($gaming_devices) && !$is_on('Lumière bureau Raf')) {
-    $gaming_status = ['🟢 ACTIF', 'var(--green)'];
+    $gaming_status = ['🔥 ACTIF', 'true'];
 } else {
-    $gaming_status = ['🟡 PARTIEL', 'var(--yellow)'];
+    $gaming_status = ['🌗 PARTIEL', 'mixed'];
 }
 // Même repère que SCENARIOS.gaming.marker dans functions.js : décide de l'effet du clic
 $gaming_hint = $is_on('Lumière gaming Raf') ? 'Cliquer pour arrêter' : 'Cliquer pour démarrer';
 ?>
-<div class="container">
-    <div class="macro-grid">
-        <div class="macro-card" id="scenario-gaming" onclick="runScenario('gaming')" style="border-top-color: <?= $gaming_status[1] ?>;">
-            <div class="macro-title">🎮 GAMING <span style="color: <?= $gaming_status[1] ?>;"><?= $gaming_status[0] ?></span></div>
-            <div class="macro-desc"><?= $gaming_hint ?></div>
-        </div>
-        <div class="macro-card">
-            <div class="macro-title">⚙️ OPTION 2</div>
-            <div class="macro-desc">Action groupée 2</div>
-        </div>
-        <div class="macro-card">
-            <div class="macro-title">💡 OPTION 3</div>
-            <div class="macro-desc">Action groupée 3</div>
-        </div>
+<div class="ember">
+    <div class="action-grid">
+        <button type="button" class="action-card" id="scenario-gaming" onclick="runScenario('gaming')" aria-pressed="<?= $gaming_status[1] ?>">
+            <b>🎮 Gaming</b> <span class="action-mode"><?= $gaming_status[0] ?></span>
+            <small><?= $gaming_hint ?></small>
+        </button>
+        <button type="button" class="action-card">
+            <b>⚙️ Option 2</b>
+            <small>Action groupée 2</small>
+        </button>
+        <button type="button" class="action-card">
+            <b>💡 Option 3</b>
+            <small>Action groupée 3</small>
+        </button>
     </div>
 
-    <div id="main-grid" class="sha-main-grid">
+    <div class="card-grid">
         <?= $rendered_cards_html ?>
     </div>
 </div>
