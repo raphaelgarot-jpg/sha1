@@ -373,6 +373,8 @@ body {
 .card-grid, .action-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .action-grid { margin-bottom: 18px; }
 .action-grid-2 { grid-template-columns: 1fr 1fr; }
+.action-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; } /* cartes pleine largeur empilées */
 
 .card, .action-card {
     position: relative; overflow: hidden;
@@ -440,6 +442,7 @@ body {
 @media (max-width: 600px) {
     .card-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
     .action-grid { gap: 8px; margin-bottom: 12px; }
+    .stack { gap: 12px; }
     .action-card { padding: 10px 4px; font-size: 14px; }
     .action-card small { font-size: 12px; }
     .action-mode { display: block; font-size: 12px; }
@@ -1009,7 +1012,7 @@ body {
 /* Étiquettes : neutres, et orange vif si la valeur demande attention */
 .chip-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .chip { padding: 3px 10px; border: 1px solid var(--line); border-radius: 20px; background: rgba(0, 0, 0, .22); color: #cfc4b9; font-size: 13px; white-space: nowrap; }
-.chip i, .probe-row i, .forecast-icon { font-style: normal; filter: var(--tint); }
+.chip i, .entry i, .probe-row i, .forecast-icon { font-style: normal; filter: var(--tint); }
 .chip-warn, .badge-ember.badge-warn { color: #ffb087; font-weight: 650; background: rgba(255, 80, 20, .2); border-color: rgba(255, 98, 20, .7); }
 
 .forecast-grid { flex: none; display: grid; grid-template-columns: repeat(4, 72px); gap: 8px; }
@@ -1108,6 +1111,8 @@ body {
 .counter-solar b { color: var(--gold); }
 .counter-good { --glow: 85, 165, 105; }
 .counter-good b { color: #8fd0a0; }
+.counter-bad { --glow: 190, 75, 60; }
+.counter-bad b { color: #eda091; }
 
 .device-power { flex: none; min-width: 52px; text-align: right; font-weight: 650; color: var(--muted); }
 .device.powered .device-power { color: var(--gold); }
@@ -1131,7 +1136,31 @@ body {
 .strom-counter-name { font-size: 0.55rem; font-weight: 900; color: #555; }
 .strom-counter-value { font-size: 1.4rem; font-weight: 900; }
 
-/* --- RÉSEAU (router.php) --- */
+/* =====================================================================
+   🌐 RÉSEAU (router.php) : listes d'éléments sur plusieurs colonnes
+   ===================================================================== */
+.card-bad { --glow: 190, 75, 60; }
+.card-muted { --glow: 140, 128, 118; }
+.notice { padding: 12px 16px; border-color: rgba(255, 98, 20, .7); color: #ffb087; font-weight: 600; }
+
+/* Pastille d'état */
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #7d756e; }
+.dot-online { background: #6fbf85; box-shadow: 0 0 7px rgba(85, 190, 115, .6); }
+.dot-offline { background: #c0574b; box-shadow: 0 0 7px rgba(200, 80, 65, .6); }
+.icon-tile .dot { width: 14px; height: 14px; filter: none; }
+
+/* margin-bottom : la bordure de la dernière rangée passe sous le bord de la carte */
+.entry-list { list-style: none; margin: 0 0 -1px; padding: 0 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); column-gap: 32px; }
+.entry { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 54px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.entry-main { min-width: 0; }
+.entry-name { font-weight: 600; overflow-wrap: anywhere; }
+.entry-name .dot { margin-right: 4px; }
+.entry-label { color: var(--gold); font-size: 13px; }
+.entry-sub { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.entry-alert { color: #ff9a63; font-size: 12px; font-weight: 600; }
+.entry-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 45%; text-align: right; }
+
+/* --- ANCIEN DESIGN (info.php) --- */
 .net-card { margin-bottom: 20px; }
 .net-notice { margin-bottom: 20px; padding: 12px 20px; color: var(--solar); font-size: 0.8rem; font-weight: 700; }
 /* Quatre petites cases sur une seule ligne, y compris sur téléphone */
@@ -1144,7 +1173,6 @@ body {
 .dev-row.net-row { flex-direction: row; gap: 12px; }
 .net-main { min-width: 0; }
 .net-name { font-size: 0.85rem; font-weight: 700; color: #fff; overflow-wrap: anywhere; }
-.net-label { font-size: 0.75rem; color: var(--orange); }
 .net-sub { font-size: 0.7rem; color: #bcaaa4; overflow-wrap: anywhere; }
 .net-alert { font-size: 0.7rem; color: var(--solar); }
 .net-info { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; max-width: 45%; text-align: right; }
