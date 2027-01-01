@@ -8,6 +8,8 @@ if (file_exists($version_path)) {
     $content = trim(file_get_contents($version_path));
     if (!empty($content)) { $display_version = htmlspecialchars($content); }
 }
+// La date, entre parenthèses, est masquée sur téléphone : le pied de page y tient sur une ligne
+$display_version = preg_replace('/ (\(.*\))$/', ' <span class="footer-date">$1</span>', $display_version);
 ?>
 
 <footer class="sha-footer">

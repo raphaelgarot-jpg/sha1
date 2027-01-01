@@ -43,14 +43,14 @@
     outline: none; 
 }
 /* Le fond est sur html seul : sur body, il cacherait .backdrop (z-index: -1) */
-html { background: var(--bg); scrollbar-gutter: stable; }
+html { background: var(--bg); scrollbar-gutter: stable; scroll-padding-block: 64px 48px; } /* place de l'en-tête et du pied de page, toujours affichés */
 html:has(.sidebar[open]) { overflow: hidden; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 body {
     margin: 0;
     font-family: var(--font-main);
     color: #f7f5f5;
-    overflow-x: hidden;
+    overflow-x: clip; /* hidden décrocherait l'en-tête et le pied de page quand le menu est ouvert */
     display: flex;
     flex-direction: column;
     min-height: 100vh;
@@ -285,13 +285,15 @@ body {
 .flex-column { display: flex; flex-direction: column; gap: 10px; }
 
 /* --- FOOTER --- */
-.sha-footer { padding: 16px 20px; border-top: 1px solid var(--line); background: #151310; color: var(--muted); font-size: 13px; }
+/* Toujours visible en bas de l'écran ; au-dessus du contenu, sous l'en-tête, le menu et les fenêtres */
+.sha-footer { position: sticky; bottom: 0; z-index: 900; padding: 8px 20px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: #151310; color: var(--muted); font-size: 13px; }
 .footer-container { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; max-width: 1140px; margin: 0 auto; }
 .footer-left { display: flex; align-items: center; gap: 7px; }
 .footer-left .phoenix { width: 22px; height: 19px; filter: drop-shadow(0 0 4px rgba(255, 100, 20, .6)); }
 .footer-right { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .footer-right i { display: inline-block; font-style: normal; filter: var(--tint); }
 
+@media (max-width: 360px) { .footer-left .phoenix { display: none; } }
 /* --- RESPONSIVE DE BASE --- */
 @media (max-width: 1000px) { 
     .nav-tiles { grid-template-columns: repeat(4, 1fr); } 
@@ -302,6 +304,9 @@ body {
     .sha-header { grid-template-columns: auto 1fr; padding: 8px 14px; }
     .header-title { grid-column: 1; gap: 8px; font-size: 18px; }
     .burger { grid-column: 2; }
+    .sha-footer { padding-inline: 12px; font-size: 12px; }
+    .footer-container, .footer-right { flex-wrap: nowrap; gap: 9px; white-space: nowrap; }
+    .footer-date { display: none; }
 }
 
 .control-row { display: flex; gap: 12px; width: 100%; }
