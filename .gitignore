@@ -20,6 +20,7 @@ data/*
 # Historique CO2 et logs de backup
 logs/*.log
 *.log
+*.log.*.gz
 
 # === SAUVEGARDES (BACKUPS) ===
 # On ignore le dossier de backup local et les archives
