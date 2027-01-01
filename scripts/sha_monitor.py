@@ -3,16 +3,12 @@ import json
 import os
 import time
 import configparser
-from pywebpush import webpush, WebPushException
+from sha_push import send_push
 from sha_zabbix import zabbix_call, fetch_pings
 
 # --- CHEMINS LOGIQUES SHA ---
 APP_CONF = "/var/www/html/sha/config/app.conf"
 RAM_LIVE_FILE = "/var/www/html/sha/data/sha_live.json"
-SUB_FILE = "/var/www/html/sha/config/devices.json"
-PEM_FILE = "/var/www/html/sha/config/private_key.pem"
-
-VAPID_CLAIMS = {"sub": "mailto:admin@rgsv.fr"}
 
 # Une machine passe souvent sous le seuil en plein cycle : elle n'est finie qu'après ce délai (secondes).
 # Réglable par machine avec "end_delay_seconds" dans app.conf.
@@ -71,22 +67,7 @@ for section, key_name, label, emoji in [
             
         machines[key_name] = m_data
 
-# 2. FONCTION DE NOTIFICATION
-def send_push_notification(title, message):
-    if not os.path.exists(SUB_FILE) or not os.path.exists(PEM_FILE):
-        return
-    try:
-        with open(SUB_FILE, "r") as f:
-            subs = json.load(f)
-        if isinstance(subs, dict): subs = [subs]
-        payload = {"title": title, "body": message, "badge": 1}
-        for sub_info in subs:
-            try:
-                webpush(subscription_info=sub_info, data=json.dumps(payload), vapid_private_key=PEM_FILE, vapid_claims=VAPID_CLAIMS)
-            except WebPushException: pass
-    except Exception: pass
-
-# 3. MACHINE À ÉTATS D'UN APPAREIL
+# 2. MACHINE À ÉTATS D'UN APPAREIL
 def end_cycle(m, now):
     """Fin de cycle : la durée s'arrête au moment où la puissance est tombée, pas à la fin du délai."""
     duration = m["low_since"] - m["cycle_start_time"]
@@ -95,7 +76,7 @@ def end_cycle(m, now):
         print(f"🎉 {m['label']} terminé ! Durée : {duration}s. Notification envoyée.")
         m["state"] = "FINISHED"
         m["finished_time"] = now
-        send_push_notification(f"A.S.H.E.S. {m['emoji']}", f"{m['label']} : cycle terminé ! ✨")
+        send_push(f"A.S.H.E.S. {m['emoji']}", f"{m['label']} : cycle terminé ! ✨")
     else:
         print(f"💨 {m['label']} arrêté prématurément ({duration}s). Retour à l'état IDLE.")
         m["state"] = "IDLE"
@@ -155,7 +136,7 @@ def write_state(m, power, now):
         json.dump(output_state, f, indent=2)
     os.replace(tmp_file, m["state_file"])
 
-# 4. APPAREILS CRITIQUES (GROUPE ZABBIX)
+# 3. APPAREILS CRITIQUES (GROUPE ZABBIX)
 def fetch_critical_hosts(token, now):
     """{hostid: {name, online}} ; online = None sans mesure récente. Renvoie None si le groupe est invisible."""
     groups = zabbix_call(token, "hostgroup.get", {"output": ["name"], "filter": {"name": [CRITICAL_GROUP]},
@@ -221,10 +202,10 @@ def check_critical(token, known, now):
         os.replace(tmp_file, CRITICAL_STATE_FILE)
     if gone:
         print(f"🔴 Hors ligne : {', '.join(gone)}. Notification envoyée.")
-        send_push_notification("A.S.H.E.S. 🔴", f"Hors ligne : {', '.join(gone)}")
+        send_push("A.S.H.E.S. 🔴", f"Hors ligne : {', '.join(gone)}")
     return f"🛡️ {len(hosts)} appareil(s) critique(s) surveillé(s)"
 
-# 5. BOUCLE PRINCIPALE UNIFIÉE (Analyse multi-appareils)
+# 4. BOUCLE PRINCIPALE UNIFIÉE (Analyse multi-appareils)
 def main():
     token = config.get("zabbix", "api_token", fallback="", raw=True).strip("\"' ")
     if not machines and not token:
