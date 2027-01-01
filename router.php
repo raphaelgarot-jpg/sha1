@@ -1,4 +1,9 @@
 <?php
+// Acquittement traité AVANT header.php : la réponse doit être du JSON pur
+ini_set('display_errors', 0);
+require_once("core/functions.php");
+if ($_SERVER['REQUEST_METHOD'] === 'POST') handle_network_ack_request($_POST);
+
 include("header.php");
 
 // Routeurs déclarés dans [System] ; le premier est le principal (DHCP)
@@ -12,8 +17,10 @@ $devices = build_network_devices($network, $rooms, get_sha_live_cache()['devices
 $devices = forget_absent_devices($devices);
 
 $free_ips = count_free_ips($network, $devices);
+$acks = get_network_acks($devices);
 
-$groups = ['offline' => [], 'online' => [], 'unknown' => []];
+// acked : absents acquittés, sortis des cartes « Hors ligne » et « Statut inconnu »
+$groups = ['offline' => [], 'online' => [], 'unknown' => [], 'acked' => []];
 $names_by_ip = [];
 $router_devices = [];
 foreach ($devices as $d) {
@@ -21,13 +28,15 @@ foreach ($devices as $d) {
     // Les routeurs ont déjà leur propre carte en haut de la page
     $own_ips = array_intersect($d['ips'], $router_ips);
     foreach ($own_ips as $ip) $router_devices[$ip] = $d;
-    if (!$own_ips) $groups[$d['status']][] = $d;
+    $d['acked'] = $acks[network_ack_key($d)] ?? null;
+    if (!$own_ips) $groups[$d['acked'] ? 'acked' : $d['status']][] = $d;
 }
 $critical_icon = ' <i title="Appareil critique : notification s\'il passe hors ligne">⚡</i>';
 $group_info = [
     'offline' => ['title' => 'Hors ligne',     'card' => ' card-bad',   'counter' => $groups['offline'] ? ' counter-bad' : ''],
     'online'  => ['title' => 'En ligne',       'card' => '',            'counter' => ' counter-good'],
-    'unknown' => ['title' => 'Statut inconnu', 'card' => ' card-muted', 'counter' => '']
+    'unknown' => ['title' => 'Statut inconnu', 'card' => ' card-muted', 'counter' => ''],
+    'acked'   => ['title' => 'Acquittés',      'card' => ' card-muted', 'counter' => '']
 ];
 ?>
 
@@ -38,6 +47,7 @@ $group_info = [
         <div class="card counter<?= $group_info[$status]['counter'] ?>">
             <span><?= $group_info[$status]['title'] ?></span>
             <b><?= count($groups[$status]) ?></b>
+            <?php if ($status === 'offline' && $groups['acked']): ?><small>+ <?= count($groups['acked']) ?> acquitté<?= count($groups['acked']) > 1 ? 's' : '' ?></small><?php endif; ?>
         </div>
         <?php endforeach; ?>
         <div class="card counter" title="<?= $free_ips ? "Plage DHCP .{$free_ips['range'][0]} à .{$free_ips['range'][1]}, moins les appareils en ligne" : 'Le routeur principal ne donne pas sa plage DHCP' ?>">
@@ -88,7 +98,8 @@ $group_info = [
                     <div class="entry-name"><?= htmlspecialchars($d['name'] ?: ($d['label'] ?: 'Appareil sans nom')) ?><?= !empty($d['zabbix']['critical']) ? $critical_icon : '' ?></div>
                     <?php if ($d['label'] && $d['name']): ?><div class="entry-label"><?= htmlspecialchars($d['label']) ?></div><?php endif; ?>
                     <div class="entry-sub"><?= htmlspecialchars(implode(' · ', array_filter([implode(', ', $d['ips']), $d['mac']]))) ?></div>
-                    <?php foreach ($status === 'offline' ? [] : ($d['zabbix']['alerts'] ?? []) as $alert): // hors ligne : l'alerte répéterait le statut ?>
+                    <?php if ($d['acked']): ?><div class="entry-sub">Acquitté le <?= date('d/m à H:i', $d['acked']) ?></div><?php endif; ?>
+                    <?php foreach ($d['status'] === 'offline' ? [] : ($d['zabbix']['alerts'] ?? []) as $alert): // hors ligne : l'alerte répéterait le statut ?>
                         <div class="entry-alert">⚠️ <?= htmlspecialchars($alert) ?></div>
                     <?php endforeach; ?>
                 </div>
@@ -98,6 +109,9 @@ $group_info = [
                         <span class="entry-sub"><?= htmlspecialchars(($names_by_ip[$d['wifi']['router']] ?? '') ?: $d['wifi']['router']) ?> · <?= $d['wifi']['band'] ?></span>
                     <?php endif; ?>
                     <?php if (($d['zabbix']['ms'] ?? null) !== null): ?><span class="entry-sub" title="Temps de réponse"><i>⏱️</i> <?= $d['zabbix']['ms'] ?> ms</span><?php endif; ?>
+                    <?php if ($d['status'] !== 'online'): ?>
+                        <button type="button" class="ack-btn" aria-pressed="<?= $d['acked'] ? 'true' : 'false' ?>" data-key="<?= htmlspecialchars(network_ack_key($d)) ?>" onclick="toggleNetworkAck(this)" title="<?= $d['acked'] ? "Annuler l'acquittement" : "Acquitter : je sais qu'il est hors ligne" ?>" aria-label="Acquitter <?= htmlspecialchars($d['name'] ?: $d['label']) ?>">✓</button>
+                    <?php endif; ?>
                 </div>
             </li>
             <?php endforeach; ?>

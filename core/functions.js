@@ -8,41 +8,38 @@ window.isTaskModalOpen = false;
 // ==========================================
 // AUTO-REFRESH INVISIBLE (AJAX)
 // ==========================================
+// .loading : ordre de volets en cours d'envoi, le refresh effacerait son affichage
+const isPageBusy = () => window.isTaskModalOpen || document.querySelector('.container .loading');
+
 function startAutoRefresh() {
-    const refreshInterval = 10000; 
-
     if (!document.querySelector('.container')) return;
+    setInterval(refreshContainer, 10000);
+}
 
-    setInterval(() => {
-        // .loading : ordre de volets en cours d'envoi, le refresh effacerait son affichage
-        const isBusy = () => window.isTaskModalOpen || document.querySelector('.container .loading');
-        if (isBusy()) return;
+// Recharge la page en arrière-plan et remplace le contenu du premier .container
+function refreshContainer() {
+    if (isPageBusy()) return Promise.resolve();
 
-        const currentUrl = window.location.href;
+    return fetch(window.location.href, { cache: "no-store" })
+        .then(response => {
+            if (!response.ok) throw new Error("Erreur réseau");
+            return response.text();
+        })
+        .then(html => {
+            if (isPageBusy()) return;
 
-        fetch(currentUrl, { cache: "no-store" })
-            .then(response => {
-                if (!response.ok) throw new Error("Erreur réseau");
-                return response.text();
-            })
-            .then(html => {
-                if (isBusy()) return;
+            const doc = new DOMParser().parseFromString(html, "text/html");
+            const newContainer = doc.querySelector('.container');
+            const currentContainer = document.querySelector('.container');
 
-                const parser = new DOMParser();
-                const doc = parser.parseFromString(html, "text/html");
-
-                const newContainer = doc.querySelector('.container');
-                const currentContainer = document.querySelector('.container');
-
-                if (newContainer && currentContainer) {
-                    currentContainer.innerHTML = newContainer.innerHTML;
-                    applyExpectedStates();
-                }
-            })
-            .catch(error => {
-                console.warn("Erreur silencieuse lors du refresh AJAX:", error);
-            });
-    }, refreshInterval);
+            if (newContainer && currentContainer) {
+                currentContainer.innerHTML = newContainer.innerHTML;
+                applyExpectedStates();
+            }
+        })
+        .catch(error => {
+            console.warn("Erreur silencieuse lors du refresh AJAX:", error);
+        });
 }
 
 // ==========================================
@@ -306,6 +303,25 @@ function sendRoll(master, slave, state, btn) {
         setSending(false);
         alert("❌ Volets : " + err.message);
     });
+}
+
+// ==========================================
+// RÉSEAU : ACQUITTEMENT D'UN APPAREIL HORS LIGNE
+// ==========================================
+function toggleNetworkAck(btn) {
+    const body = new FormData();
+    body.append('action', btn.getAttribute('aria-pressed') === 'true' ? 'unack' : 'ack');
+    body.append('key', btn.getAttribute('data-key'));
+
+    btn.disabled = true;
+    fetch('router.php', { method: 'POST', body })
+        .then(response => response.json())
+        .then(data => {
+            if (!data.success) throw new Error(data.message || "Erreur de communication.");
+            return refreshContainer(); // l'appareil change de carte
+        })
+        .catch(err => alert("❌ Acquittement : " + err.message))
+        .finally(() => { btn.disabled = false; });
 }
 
 // ==========================================

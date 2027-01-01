@@ -1088,3 +1088,56 @@ function forget_absent_devices(array $devices, $max_days = 7, $seen_file = null)
     }
     return $kept;
 }
+
+/** Identifiant d'un appareil pour l'acquittement : sa MAC, ou son IP si elle est inconnue */
+function network_ack_key(array $device) {
+    return $device['mac'] !== '' ? $device['mac'] : ($device['ips'][0] ?? '');
+}
+
+/**
+ * Modifie les acquittements (identifiant => date) sous verrou et renvoie la nouvelle liste.
+ * Renvoie null, sans rien écrire, si le fichier est illisible ou l'enregistrement impossible.
+ */
+function update_network_acks(callable $change) {
+    $file = dirname(__DIR__) . '/data/network_ack.json';
+    $lock = @fopen($file . '.lock', 'c');
+    if (!$lock || !flock($lock, LOCK_EX)) return null;
+
+    $old = file_exists($file) ? json_decode((string)@file_get_contents($file), true) : [];
+    if (!is_array($old)) return null;
+    $new = $change($old);
+    if ($new === $old) return $old;
+
+    $tmp = $file . '.tmp';
+    $json = json_encode($new, JSON_PRETTY_PRINT);
+    if (@file_put_contents($tmp, $json) !== strlen($json) || !@rename($tmp, $file)) return null;
+    return $new;
+}
+
+/** Acquittements en cours ; celui d'un appareil revenu en ligne est effacé, sa prochaine panne sera donc signalée */
+function get_network_acks(array $devices) {
+    $online = [];
+    foreach ($devices as $d) {
+        if ($d['status'] === 'online') $online[network_ack_key($d)] = true;
+    }
+    return update_network_acks(fn($acks) => array_diff_key($acks, $online)) ?? [];
+}
+
+/** Requête AJAX de router.php : acquitte un appareil hors ligne (ack) ou annule l'acquittement (unack) */
+function handle_network_ack_request(array $post_data) {
+    header('Content-Type: application/json');
+    $action = $post_data['action'] ?? '';
+    $key = is_string($post_data['key'] ?? null) ? $post_data['key'] : '';
+    $valid_key = filter_var($key, FILTER_VALIDATE_MAC) || filter_var($key, FILTER_VALIDATE_IP);
+
+    if (!$valid_key || !in_array($action, ['ack', 'unack'], true)) {
+        echo json_encode(['success' => false, 'message' => 'Paramètres invalides']);
+        exit;
+    }
+    $saved = update_network_acks(function($acks) use ($action, $key) {
+        if ($action === 'ack') $acks[$key] = time(); else unset($acks[$key]);
+        return $acks;
+    });
+    echo json_encode($saved === null ? ['success' => false, 'message' => 'Enregistrement impossible'] : ['success' => true]);
+    exit;
+}

@@ -88,7 +88,7 @@ body {
 
 /* --- ÉLÉMENTS COMMUNS DU NOUVEAU DESIGN --- */
 .sha-header, .sidebar, .sha-footer, .ember { font: 15px/1.35 var(--font-main); color: var(--text); }
-.burger, .menu-close, .menu-item, .action-card, .device-btn, .switch { font: inherit; color: inherit; cursor: pointer; }
+.burger, .menu-close, .menu-item, .action-card, .device-btn, .ack-btn, .switch { font: inherit; color: inherit; cursor: pointer; }
 
 .phoenix { flex: none; width: 40px; height: 34px; filter: drop-shadow(0 0 7px rgba(255, 100, 20, .75)); }
 .phoenix::before {
@@ -1104,7 +1104,7 @@ body {
 .gauge-solar b { color: var(--gold); }
 
 /* Compteurs ; vert uniquement quand la maison injecte sur le réseau */
-.counter { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding: 12px 8px; text-align: center; }
+.counter { display: flex; flex-direction: column; gap: 4px; padding: 12px 8px; text-align: center; }
 .counter span { color: var(--muted); font-size: 13px; }
 .counter b { font-size: 24px; line-height: 1.1; }
 .counter small, .device-power small { font-size: 12px; font-weight: 400; color: var(--muted); }
@@ -1128,7 +1128,7 @@ body {
     .power-total { margin-bottom: 12px; }
     .power-body { flex-direction: column; align-items: stretch; padding: 16px; }
     .counter b { font-size: 20px; }
-    .counter span { font-size: 12px; }
+    .counter span { min-height: 2.7em; font-size: 12px; } /* deux lignes : les chiffres restent alignés */
 }
 
 /* --- COMPTEURS DE L'ANCIEN DESIGN (router.php, info.php) --- */
@@ -1159,6 +1159,12 @@ body {
 .entry-sub { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .entry-alert { color: #ff9a63; font-size: 12px; font-weight: 600; }
 .entry-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 45%; text-align: right; }
+
+/* Acquittement d'un appareil absent */
+.ack-btn { width: 34px; height: 34px; padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: none; color: var(--muted); line-height: 1; touch-action: manipulation; transition: background .25s, color .25s; }
+.ack-btn:hover { background: rgba(255, 160, 50, .14); color: var(--gold); }
+.ack-btn[aria-pressed=true] { border-color: rgba(255, 150, 30, .75); background: #5a3208; color: var(--gold); }
+.ack-btn:disabled { opacity: .5; cursor: progress; }
 
 /* --- ANCIEN DESIGN (info.php) --- */
 .net-card { margin-bottom: 20px; }
