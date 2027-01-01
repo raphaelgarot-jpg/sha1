@@ -19,6 +19,7 @@ $router_ips = get_router_ips($rooms);
 $network    = get_network_raw($router_ips, $rooms['System']['ip_Serveur_1'] ?? '');
 $groups     = group_network_devices(forget_absent_devices(build_network_devices($network, $rooms, $live_devices)), $router_ips);
 $watch      = get_watch_list($climate_rooms, $climate, $weather_rooms, $network, $groups, read_data('system_info.json'));
+[$agenda_ready, $agenda_events, $agenda_warnings] = get_agenda();
 [$flood_class, $flood_text, $flood_date, $flood_late] = get_flood_level($network['zabbix']['flood'] ?? null);
 
 // Température de la maison : les pièces chauffées seulement, la véranda la fausserait
@@ -148,6 +149,16 @@ $pages = ['steckdose.php' => ['🔌', 'Prises'], 'rolladen.php' => ['🪟', 'Vol
                     <?php endif; ?>
                     <li><span class="what">Propreté<?= $cleanliness < 0 ? '<small>Dette</small>' : '' ?></span><b class="dash-level <?= get_task_level($cleanliness) ?>"><?= $cleanliness ?> %</b></li>
                     <?php if ($goals): ?><li><span class="what">Ménage du jour<small><?= esc(implode(', ', array_map(fn($g) => ($g['done'] ? '✅ ' : '') . $g['label'] . ' (' . mb_strtolower($g['room']) . ')', $goals))) ?></small></span><b><?= $goals_done ?>/<?= count($goals) ?></b></li><?php endif; ?>
+                </ul>
+            </div>
+            <div>
+                <h3>Agenda</h3>
+                <ul class="dash-list">
+                    <?php foreach ($agenda_events as [$icon, $title, $when]): ?>
+                    <li><span class="event-icon" aria-hidden="true"><?= $icon ?></span><span class="what"><?= esc($title) ?><small><?= esc($when) ?></small></span></li>
+                    <?php endforeach; ?>
+                    <?php if (!$agenda_events && !$agenda_warnings): ?><li><span class="what"><?= $agenda_ready ? 'Rien de prévu' : 'Agenda pas encore connecté' ?></span></li><?php endif; ?>
+                    <?php foreach ($agenda_warnings as $warning): ?><li><span class="dot dot-warn"></span><span class="what"><small><?= esc($warning) ?></small></span></li><?php endforeach; ?>
                 </ul>
             </div>
         </div>

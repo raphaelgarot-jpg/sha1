@@ -24,7 +24,7 @@ The stack is defined outside this repo in `/opt/zabbix-docker/docker-compose.yml
 
 `sha-worker` stops when either of its two scripts crashes, so that Docker restarts it.
 
-`netatmo_fetch.py` runs from the host's root crontab every 5 minutes, using the `/opt/zabbix-docker/apps/sha` path. The shutter schedule is also in that crontab and calls `scripts/sendst.php`.
+`netatmo_fetch.py` (every 5 minutes) and `agenda_fetch.py` (every 15) run from the host's root crontab, using the `/opt/zabbix-docker/apps/sha` path. The shutter schedule is also in that crontab and calls `scripts/sendst.php`.
 
 The project root therefore has three possible paths. `sha_cache_builder.py`, `sha_monitor.py` and parts of the PHP hardcode `/var/www/html/sha`; prefer paths derived from `__file__` / `__DIR__` in new code.
 
@@ -73,6 +73,7 @@ Daemons and pages communicate only through JSON files in `data/`. The home page 
 | `system_info.json` * | `system_info.py` | `info.php` |
 | `network_seen.json` * | `forget_absent_devices()` | `router.php` |
 | `network_ack.json` * | `update_network_acks()` | `router.php` |
+| `agenda.json` * | `agenda_fetch.py` | none |
 | `dimmer_states.json` | `handle_device_action()` | merged in by `get_sha_live_cache()` |
 | `tasks.json` * | `handle_task_ajax_request()` | `task.php` |
 
@@ -101,6 +102,8 @@ Daemons and pages communicate only through JSON files in `data/`. The home page 
 **Info page.** `scripts/system_info.py` runs on the host as root, because it needs Docker, apt and the root SSH key for the NAS (read-only commands, port taken from `/etc/sha_backup.conf`). Each `[serveur_*]` section of `app.conf` (`nom`, `host`, `port`, `user`) adds a remote Debian or Ubuntu server read the same way. It compares installed versions with endoflife.date, GitHub and Debian, and looks up vulnerabilities in NVD, the Debian tracker, CISA KEV and Exploit-DB; a run takes over a minute because NVD limits requests. Orange means outdated, red means a known exploit. A source that does not answer must give "Non vérifié", never "À jour". Kernels are only checked against KEV, since nearly every kernel fix gets a CVE. Only product names go to the public sources.
 
 **Home page.** `index.php` shows every device twice, in a by-room and a by-function view. It has no logic of its own: the data (`get_switch_rooms()`, `get_shutter_rooms()`, `get_weather_rooms()`, `get_power_data()`, `get_climate_state()`, `group_network_devices()`...) and the rows (`render_*()`) come from `core/functions.php`, shared with the dedicated pages, so a fix there applies to both. Its orders go to `steckdose.php`, `heiz.php` and `scripts/sendst.php`; it has no endpoint. `setDeviceState()` in the JS updates all rows of a device. The chosen view and the cards unfolded on a phone are kept in `localStorage` and applied again after each refresh (`showHomeState()`). The house temperature averages only rooms with a thermostat, which leaves out the Véranda. The flood level is the Zabbix item `testhochwasser.sh["4"]`, fetched by `fetch_zabbix()` with the pings: it is the class of an NLWKN groundwater station, greyed when older than 24 h.
+
+**Agenda.** `agenda_fetch.py` reads the Google calendars listed in `config/agenda.conf`, one section each (`type`, `url`), through their secret iCal address: read-only, no OAuth. That address gives access to the whole calendar, so it must never be logged or shown. The script expands the repetitions itself with `dateutil`, 60 days ahead; a calendar that fails keeps its last events and shows a warning on the home page after an hour. In an `anniversaire` calendar, a birth year at the end of the title becomes an age.
 
 **Shared code.** PHP functions belong in `core/functions.php`, JS in `core/functions.js` and styles in `assets/css/style.css`; only values computed in PHP stay in `style=` attributes.
 

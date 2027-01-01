@@ -1799,6 +1799,44 @@ function get_flood_level($flood) {
     return [$class . ($late ? ' crue-perimee' : ''), $text, date('d/m/Y \à H:i', $flood['time']), $late];
 }
 
+/** Date d'un événement : « Aujourd'hui à 18:30 », « Demain », « Dimanche 3 janvier », ou sa fin s'il a déjà commencé */
+function format_event_date(array $event) {
+    $day = function($time) {
+        if (date('Ymd', $time) === date('Ymd')) return "Aujourd'hui";
+        if (date('Ymd', $time) === date('Ymd', strtotime('tomorrow'))) return 'Demain';
+        $days = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+        $months = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+        $number = (int)date('j', $time);
+        return $days[date('w', $time)] . ' ' . ($number === 1 ? '1er' : $number) . ' ' . $months[date('n', $time) - 1];
+    };
+    // Une journée entière finit à minuit le lendemain
+    $last = $event['all_day'] ? $event['end'] - 1 : $event['end'];
+    if ($event['all_day']) {
+        if ($event['start'] > time() || date('Ymd', $event['start']) === date('Ymd', $last)) return $day($event['start']);
+        return date('Ymd', $last) === date('Ymd') ? "Jusqu'à ce soir" : "Jusqu'au " . lcfirst($day($last));
+    }
+    if ($event['start'] > time()) return $day($event['start']) . ' à ' . date('H:i', $event['start']);
+    return "En cours, jusqu'" . (date('Ymd', $last) === date('Ymd') ? 'à ' . date('H:i', $last) : 'au ' . lcfirst($day($last)) . ' à ' . date('H:i', $last));
+}
+
+/** Prochains événements des agendas lus par agenda_fetch.py : [connecté, [[icône, titre, date], …], [avertissement, …]] */
+function get_agenda($limit = 5) {
+    $agenda = read_data('agenda.json');
+    $icons = ['rendez-vous' => '📅', 'rappel' => '📌', 'anniversaire' => '🎂'];
+    $events = $warnings = [];
+    foreach ($agenda['calendars'] ?? [] as $name => $calendar) {
+        if ($calendar['error'] && (!$calendar['updated'] || format_age($calendar['updated']))) $warnings[] = "$name : " . $calendar['error'];
+        foreach ($calendar['events'] as $event) {
+            // Un même événement peut être dans deux agendas
+            if ($event['end'] > time() || $event['start'] > time()) $events[$event['start'] . mb_strtolower($event['title'])] ??= $event + ['icon' => $icons[$calendar['type']] ?? '📅'];
+        }
+    }
+    $late = !empty($agenda['calendars']) ? format_age($agenda['updated']) : null;
+    if ($late) $warnings = ["Pas à jour depuis $late"];
+    usort($events, fn($a, $b) => $a['start'] <=> $b['start']);
+    return [!empty($agenda['calendars']), array_map(fn($e) => [$e['icon'], $e['title'], format_event_date($e)], array_slice($events, 0, $limit)), $warnings];
+}
+
 /** Ce qui demande attention, le plus grave en premier : [[grave, texte, détail], …] */
 function get_watch_list(array $climate_rooms, array $climate, array $weather_rooms, array $network, array $groups, array $info) {
     $list = [];
