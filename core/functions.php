@@ -1005,13 +1005,13 @@ function build_network_devices(array $raw, array $rooms, array $live_devices) {
     $labels = get_config_labels_by_ip($rooms);
     // Prises, lumières et climatisations donnent signe de vie en continu : leur silence veut dire hors ligne
     $talkative_ips = [];
-    // PC et Fire TV : le cache date leur entrée à chaque test, même éteints ; seul un état ON prouve leur présence
+    // PC et Fire TV : le cache date leur entrée à chaque test, même éteints ; seul un test réussi prouve leur présence
     $tested_ips = [];
     foreach ($rooms as $data) {
         foreach (array_merge((array)($data['devices'] ?? []), (array)($data['pcs'] ?? [])) as $dev) {
             $parts = array_map('trim', explode('|', (string)$dev));
-            // Un PC est testé par ping : pas de réponse veut dire hors ligne. L'état d'une Fire TV n'est pas fiable sans adb.
-            if (in_array($parts[0], ['socket', 'light', 'light_p', 'klima', 'pc'], true)) $talkative_ips[$parts[1] ?? ''] = true;
+            // PC et Fire TV sont testés par ping : pas de réponse veut dire hors ligne
+            if (in_array($parts[0], ['socket', 'light', 'light_p', 'klima', 'pc', 'android'], true)) $talkative_ips[$parts[1] ?? ''] = true;
             if (in_array($parts[0], ['pc', 'android'], true)) $tested_ips[$parts[1] ?? ''] = true;
         }
     }
@@ -1032,7 +1032,7 @@ function build_network_devices(array $raw, array $rooms, array $live_devices) {
             $d['label'] = $d['label'] ?: ($labels[$ip] ?? '');
             $router_ok = $router_ok || !empty($raw['routers'][$ip]['reachable']);
             $recent = abs(time() - ($live_devices[$ip]['last_seen'] ?? 0)) < 600;
-            $mqtt_ok = $mqtt_ok || ($recent && (!isset($tested_ips[$ip]) || ($live_devices[$ip]['state'] ?? '') === 'ON'));
+            $mqtt_ok = $mqtt_ok || ($recent && (!isset($tested_ips[$ip]) || ($live_devices[$ip]['state'] ?? '') === 'ON' || !empty($live_devices[$ip]['reachable'])));
         }
         $zabbix_online = $d['zabbix']['online'] ?? null;
 

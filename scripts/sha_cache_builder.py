@@ -144,6 +144,8 @@ def discover_and_ping_pcs():
                     "state": state,
                     "channels": {},
                     "channel_states": {"1": state},
+                    # Présence sur le réseau, même en veille : "state" ne dit que si l'écran est allumé
+                    "reachable": os.system(f"ping -c 2 -i 0.3 -W 1 {ip} > /dev/null 2>&1") == 0,
                     "last_seen": int(time.time())
                 }
                 updated = True
