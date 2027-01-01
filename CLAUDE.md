@@ -86,6 +86,8 @@ Daemons and pages communicate only through JSON files in `data/`:
 
 **Shutters.** `scripts/sendst.php` rejects a missing or invalid `state` and runs `senditgw433.py`, which sends the UDP frame and then queries the 433 MHz gateway. Success means the gateway is reachable; the shutters give no feedback. A global "off" (open) deliberately skips channel D 1.
 
+**Heating.** `heiz.php` gets its rooms from `get_climate_rooms()`. It blocks the thermostat controls while `cul_status` is not `CONNECTED`, because an order left in `heiz_cmd.json` would only be sent when the Cube comes back. The daemon writes that status when it starts and connects, not when a connection is lost later, so each device also shows how long it has been silent (after one day). The daemon ignores the `scan` order.
+
 **Daikin.** `daikin_daemon.py` uses the Onecta cloud API, which allows 200 requests per day including commands. It therefore polls every 15 minutes, plus once shortly after a command, and `heiz.php` shows a unit as offline after 40 minutes. In `home_structure.conf` a `klima` entry is `klima|ip|onecta_device_id|relay|label|icon`; `heiz.php` recognises the ID by its UUID format and the relay field is optional and unused. A failed command is reported in the unit's `error` field, since the page only knows the command was queued.
 
 **Appliances.** `sha_monitor.py` reports a cycle as finished only after the power has stayed under the threshold for `end_delay_seconds` (optional key in `app.conf`, 180 by default), because the washing machine often dips below it mid-cycle.
@@ -96,11 +98,11 @@ Daemons and pages communicate only through JSON files in `data/`:
 
 **Info page.** `scripts/system_info.py` runs on the host as root, because it needs Docker, apt and the root SSH key for the NAS (read-only commands, port taken from `/etc/sha_backup.conf`). Each `[serveur_*]` section of `app.conf` (`nom`, `host`, `port`, `user`) adds a remote Debian or Ubuntu server read the same way. It compares installed versions with endoflife.date, GitHub and Debian, and looks up vulnerabilities in NVD, the Debian tracker, CISA KEV and Exploit-DB; a run takes over a minute because NVD limits requests. Orange means outdated, red means a known exploit. A source that does not answer must give "Non vérifié", never "À jour". Kernels are only checked against KEV, since nearly every kernel fix gets a CVE. Only product names go to the public sources.
 
-**Shared code.** PHP functions belong in `core/functions.php`, JS in `core/functions.js` and styles in `assets/css/style.css`; only values computed in PHP stay in `style=` attributes. `heiz.php` and the HARD SCAN overlay have not been converted yet.
+**Shared code.** PHP functions belong in `core/functions.php`, JS in `core/functions.js` and styles in `assets/css/style.css`; only values computed in PHP stay in `style=` attributes.
 
 **Pages.** Each page includes `header.php`, which loads `core/functions.php` and parses the house config into `$rooms`, and ends with `footer.php`. `startAutoRefresh()` re-fetches the whole page every 10 s and replaces the `innerHTML` of the first `.container`, so listeners and state attached to elements inside it are lost. The refresh pauses while `window.isTaskModalOpen` is true.
 
-`header.php` emits HTML, so an AJAX handler that must return clean JSON has to run before the include (`task.php`, `steckdose.php`) or discard output buffers (`heiz.php`). Every branch of `handle_device_action()` must emit JSON, because the JS reports an unparsable response as a failure. For MQTT, success only means the broker accepted the message, not that the device reacted.
+`header.php` emits HTML, so an AJAX handler that must return clean JSON has to run before the include. Every branch of `handle_device_action()` must emit JSON, because the JS reports an unparsable response as a failure. For MQTT, success only means the broker accepted the message, not that the device reacted.
 
 `header.php` also disables error display. For a blank or truncated page, run `php -l` first.
 

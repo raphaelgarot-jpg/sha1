@@ -309,8 +309,6 @@ body {
     .footer-date { display: none; }
 }
 
-.control-row { display: flex; gap: 12px; width: 100%; }
-
 /* =====================================================================
    🚀 NOUVEAU BLOC : SHA STROM GRID UTILITIES & INTEGRATION COCKPIT (V1.10)
    ===================================================================== */
@@ -514,148 +512,6 @@ body {
     pointer-events: auto;
 }
 
-/* --- SOUS-SYSTÈME THERMIQUE - VUE COMPACTE ASHES --- */
-.heating-room-body {
-    padding: 15px !important;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.heating-valve-block {
-    position: relative;
-    background: rgba(0, 0, 0, 0.2);
-    border: 1px solid var(--border);
-    padding: 14px;
-    border-radius: var(--radius-md);
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    transition: border-color 0.25s ease, box-shadow 0.25s ease;
-}
-
-.heating-valve-block:hover {
-    border-color: rgba(255, 69, 0, 0.35);
-    box-shadow: 0 4px 15px var(--phoenix-glow);
-}
-
-.valve-status-line {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 0.7rem;
-    font-weight: 800;
-    letter-spacing: 1px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.03);
-    padding-bottom: 6px;
-}
-
-.valve-label {
-    color: #bcaaa4;
-    text-transform: uppercase;
-}
-
-.valve-status-indicator {
-    text-transform: uppercase;
-    font-size: 0.65rem;
-}
-
-.display-box-temp {
-    background: #191413;
-    border-radius: var(--radius-sm);
-    padding: 10px;
-    display: flex;
-    justify-content: space-around;
-    border: 1px solid rgba(0, 0, 0, 0.2);
-}
-
-.temp-segment {
-    text-align: center;
-}
-
-.val-ist {
-    font-size: 2.2rem;
-    font-weight: 900;
-    color: #fff;
-    line-height: 1;
-    letter-spacing: -1px;
-}
-
-.val-soll {
-    font-size: 1.8rem;
-    font-weight: 900;
-    color: var(--orange);
-    line-height: 1.1;
-}
-
-.label-min-temp {
-    color: #8e7d7b;
-    font-size: 0.55rem;
-    font-weight: 900;
-    text-transform: uppercase;
-    margin-bottom: 4px;
-    letter-spacing: 0.5px;
-}
-
-.select-sha-temp {
-    flex: 1;
-    background: #231c1b;
-    border: 1px solid var(--border);
-    color: #fff;
-    padding: 8px;
-    border-radius: var(--radius-sm);
-    font-weight: bold;
-    font-size: 0.8rem;
-    cursor: pointer;
-}
-
-.select-sha-temp:disabled {
-    opacity: 0.15;
-    cursor: not-allowed;
-}
-
-.btn-ok-temp {
-    background: var(--border);
-    color: #fff;
-    border: none;
-    padding: 8px 14px;
-    border-radius: var(--radius-sm);
-    font-weight: 900;
-    font-size: 0.75rem;
-    cursor: pointer;
-}
-
-.btn-ok-temp:disabled {
-    opacity: 0.15;
-    cursor: not-allowed;
-}
-
-.btn-boost-action {
-    background: transparent;
-    border: 1px solid var(--orange);
-    color: var(--orange);
-    border-radius: var(--radius-sm);
-    font-weight: 900;
-    text-decoration: none;
-    text-transform: uppercase;
-    text-align: center;
-    transition: all 0.2s ease;
-}
-
-.btn-boost-action.active {
-    background: var(--orange);
-    color: var(--card);
-}
-.alert-badges-corner { 
-    position: absolute; 
-    top: 15px; 
-    right: 15px; 
-    display: flex; 
-    flex-direction: row; /* 🟩 Aligne les icônes horizontalement */
-    gap: 8px;            /* Espace horizontal entre chaque icône */
-    align-items: center; 
-    font-size: 1.1rem; 
-}
 /* =====================================================================
    🧹 HAUSHALT / TASK MANAGER (task.php)
    ===================================================================== */
@@ -1143,3 +999,40 @@ body {
 .chip-bad { color: #ffa08f; font-weight: 650; background: rgba(200, 50, 35, .24); border-color: rgba(220, 75, 55, .75); }
 .info-sources { text-align: center; }
 @media (max-width: 360px) { .card-head { gap: 8px; padding: 10px 12px; } }
+
+/* =====================================================================
+   🔥 CHAUFFAGE ET CLIMATISATION (heiz.php)
+   ===================================================================== */
+.cube-card { margin-bottom: 18px; }
+.cube-body { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 16px; }
+.cube-alert { padding: 0 16px 14px; }
+.device-btn:disabled, .field:disabled { opacity: .4; cursor: not-allowed; }
+
+/* Quatre rangées par carte (titre, thermostats, climatisations, fenêtres), partagées avec les cartes voisines */
+.climate-grid { row-gap: 0; }
+.climate-grid .card { display: grid; grid-row: span 4; grid-template: subgrid / minmax(0, 1fr); margin-bottom: 18px; }
+.climate-valves { grid-row: 2; }
+.climate-klimas { grid-row: 3; }
+.climate-windows { grid-row: 4; }
+.climate-klimas:not(:nth-child(2)), .climate-windows:not(:nth-child(2)) { border-top: 1px solid var(--line); }
+.climate-windows:nth-child(2) { grid-row: 2 / span 3; } /* pièce avec seulement des fenêtres */
+
+/* Une ligne .device (nom, état), puis son panneau de valeurs et de réglages */
+.climate-row { flex-wrap: wrap; min-height: 46px; }
+.climate-row .device-name { flex: 1 1 110px; }
+.climate-row small { display: block; color: var(--muted); font-size: 12px; }
+.climate-row:has(+ .climate-panel) { border-bottom: 0; }
+.climate-panel { padding: 2px 16px 14px; border-bottom: 1px solid var(--line); }
+.climate-panel:last-child { border-bottom: 0; }
+.climate-values { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; padding: 10px 8px; border: 1px solid var(--line); border-radius: 10px; background: rgba(0, 0, 0, .25); text-align: center; }
+.climate-values small { display: block; margin-bottom: 3px; color: var(--muted); font-size: 12px; }
+.climate-values b { font-size: 26px; line-height: 1.1; }
+.climate-values span { color: var(--gold); font-size: 15px; vertical-align: super; }
+.climate-target b { color: var(--gold); }
+.climate-old b { opacity: .45; }
+.climate-controls { display: flex; gap: 8px; margin-top: 10px; }
+.field { flex: 1; min-width: 0; min-height: 34px; padding: 0 8px; border: 1px solid var(--edge); border-radius: 10px; background: #1b1815; color: var(--text); font: inherit; cursor: pointer; }
+
+.scan-overlay { position: fixed; inset: 0; z-index: 2000; max-width: none; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: rgba(16, 13, 11, .95); color: var(--gold); font-size: 20px; }
+.scan-overlay .phoenix { width: 90px; height: 76px; animation: offline-pulse 1.2s ease-in-out infinite; }
+@media (max-width: 600px) { .cube-card, .climate-grid .card { margin-bottom: 12px; } }

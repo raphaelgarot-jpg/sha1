@@ -502,7 +502,6 @@ function get_maxcube_cul_live_data($json_path = null) {
             'duty_val'   => 0,
             'slots_val'  => 64,
             'duty_color' => 'var(--green)',
-            'next_fmt'   => 'MAJ...',
             'firmware'   => 'a-culfw 868MHz'
         ],
         'devices' => []
@@ -517,12 +516,7 @@ function get_maxcube_cul_live_data($json_path = null) {
         return $fallback;
     }
 
-    // Calcul du rafraîchissement restant basé sur l'âge réel du fichier JSON (cycle de 5 min)
-    $file_time = filemtime($json_path);
-    $next_up = ($file_time + 300) - time();
-    $data['system']['next_fmt'] = ($next_up > 0) ? sprintf("%02dm %02ds", floor($next_up / 60), $next_up % 60) : "MAJ...";
-
-    return $data;
+    return array_replace_recursive($fallback, $data);
 }
 
 /**
@@ -703,6 +697,46 @@ function get_task_status_color($score) {
     if ($score <= 25) return 'var(--orange)';
     if ($score <= 50) return 'var(--yellow)';
     return 'var(--green)';
+}
+
+/**
+ * Pièces avec chauffage, contact de fenêtre ou climatisation : nom => [icon, valves, windows, klimas].
+ * valves et windows sont indexés par adresse radio. Les deux formes sont admises :
+ * type|rf|label|icône, et cinq champs avec le label en quatrième position.
+ */
+function get_climate_rooms(array $rooms) {
+    $result = [];
+    foreach ($rooms as $name => $data) {
+        if ($name === 'System' || $name === 'Defaults') continue;
+        $room = ['icon' => $data['icon'] ?? '🔥', 'valves' => [], 'windows' => [], 'klimas' => []];
+
+        // Ancienne clé heizung_id = "NOM|rf" ou "rf"
+        $old_id = trim($data['heizung_id'] ?? '');
+        if ($old_id !== '' && $old_id !== 'None') {
+            $rf = strtolower(trim(explode('|', $old_id)[1] ?? $old_id));
+            if ($rf !== '') $room['valves'][$rf] = ['label' => 'Thermostat ' . $name, 'icon' => '🔥'];
+        }
+
+        foreach ((array)($data['devices'] ?? []) as $device) {
+            $parts = array_map('trim', explode('|', (string)$device));
+            if (count($parts) < 2) continue;
+
+            if ($parts[0] === 'heizung' || $parts[0] === 'fensterkontakt') {
+                [$list, $label, $icon] = $parts[0] === 'heizung' ? ['valves', 'Thermostat ', '🔥'] : ['windows', 'Fenêtre ', '🪟'];
+                $at = count($parts) >= 5 ? 3 : 2;
+                $room[$list][strtolower($parts[1])] = ['label' => $parts[$at] ?? $label . $name, 'icon' => $parts[$at + 1] ?? $icon];
+            } elseif ($parts[0] === 'klima') {
+                // klima|ip|id_daikin|relais|label|icône : l'identifiant se reconnaît à son format, le relais est facultatif
+                $uuids = preg_grep('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i', $parts);
+                $id = $uuids ? strtolower(reset($uuids)) : $parts[1];
+                $rest = array_values(array_diff_key($parts, $uuids, [0 => 1, 1 => 1]));
+                $relay = count($rest) >= 3 || ($rest && ($rest[0] === '' || is_numeric($rest[0]))) ? array_shift($rest) : '1';
+                $room['klimas'][] = ['id' => $id, 'relay' => $relay, 'label' => $rest[0] ?? 'Climatisation', 'icon' => $rest[1] ?? '❄️'];
+            }
+        }
+        if ($room['valves'] || $room['windows'] || $room['klimas']) $result[$name] = $room;
+    }
+    return $result;
 }
 
 /** Âge lisible d'une mesure devenue trop ancienne, ou null si elle est récente (< 1 h) */

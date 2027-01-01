@@ -8,8 +8,9 @@ window.isTaskModalOpen = false;
 // ==========================================
 // AUTO-REFRESH INVISIBLE (AJAX)
 // ==========================================
-// .loading : ordre de volets en cours d'envoi, le refresh effacerait son affichage
-const isPageBusy = () => window.isTaskModalOpen || document.querySelector('.container .loading');
+// .loading : ordre en cours d'envoi (volets, chauffage), le refresh effacerait son affichage
+let setpointEditUntil = 0; // consigne de chauffage en cours de choix (heiz.php)
+const isPageBusy = () => window.isTaskModalOpen || Date.now() < setpointEditUntil || document.querySelector('.container .loading');
 
 function startAutoRefresh() {
     if (!document.querySelector('.container')) return;
@@ -74,7 +75,7 @@ function applyExpectedStates() {
 
 function initDeviceToggles() {
     document.addEventListener('click', function(event) {
-        var btn = event.target.closest('.toggle-btn, .switch');
+        var btn = event.target.closest('.switch');
         
         // Stoppe l'exécution si ce n'est pas un contrôleur d'appareil
         if (!btn || !btn.hasAttribute('data-state')) return;
@@ -87,19 +88,15 @@ function initDeviceToggles() {
         var mqtt_name = btn.getAttribute('data-mqtt') || '';  
 
         var nextAction = (currentState === 'ON') ? 'OFF' : 'ON';
-        var devRow = btn.closest('.dev-row, .device');
+        var devRow = btn.closest('.device');
 
         if (nextAction === 'OFF') {
             var confirmCut = confirm("⚠️ Sécurité A.S.H.E.S. : veux-tu vraiment ÉTEINDRE « " + label + " » ?");
             if (!confirmCut) return;
         }
 
-        if (btn.classList.contains('switch')) {
-            expectDeviceState(btn, nextAction);
-            updateDeviceUI(btn, devRow, nextAction);
-        } else {
-            btn.style.opacity = "0.5";
-        }
+        expectDeviceState(btn, nextAction);
+        updateDeviceUI(btn, devRow, nextAction);
         btn.disabled = true;
 
         var formData = new FormData();
@@ -120,7 +117,6 @@ function initDeviceToggles() {
             return response.text();
         })
         .then(text => {
-            btn.style.opacity = "1";
             btn.disabled = false;
 
             var data;
@@ -139,7 +135,6 @@ function initDeviceToggles() {
             }
         })
         .catch(error => {
-            btn.style.opacity = "1";
             btn.disabled = false;
             // Résultat inconnu : on revient à l'état d'avant le clic, le refresh de 10s fera foi
             expectedStates.delete(deviceKey(btn));
@@ -233,31 +228,22 @@ async function runScenario(name) {
     if (errors.length) alert('❌ Échec :\n' + errors.join('\n'));
 }
 
+// Interrupteur .switch dans une ligne .device (steckdose.php, climatisations de heiz.php)
 function updateDeviceUI(btn, devRow, state) {
+    if (devRow.classList.contains('offline')) return; // état inconnu : le refresh fera foi
     const isOn = state === 'ON';
-
-    // Nouveau design (steckdose.php) : interrupteur dans une ligne .device
-    if (btn.classList.contains('switch')) {
-        if (devRow.classList.contains('offline')) return; // état inconnu : le refresh fera foi
-        btn.setAttribute('data-state', isOn ? 'ON' : 'OFF');
-        btn.setAttribute('aria-checked', isOn);
-        devRow.classList.toggle('wait', expectedStates.has(deviceKey(btn)));
-        devRow.classList.toggle('on', isOn);
-        updateRoomBadge(devRow.closest('.card'));
-        return;
-    }
-
-    // Ancien design (climatisation dans heiz.php)
     btn.setAttribute('data-state', isOn ? 'ON' : 'OFF');
-    btn.className = isOn ? "toggle-btn btn-on" : "toggle-btn btn-off";
-    btn.textContent = isOn ? "OFF" : "ON";
-    if (devRow) devRow.className = isOn ? "dev-row state-on" : "dev-row state-off";
+    btn.setAttribute('aria-checked', isOn);
+    devRow.classList.toggle('wait', expectedStates.has(deviceKey(btn)));
+    devRow.classList.toggle('on', isOn);
+    updateRoomBadge(devRow.closest('.card'));
 }
 
 // Mêmes textes que le rendu PHP de steckdose.php
 function updateRoomBadge(card) {
     const count = card.querySelectorAll('.device.on').length;
     const badge = card.querySelector('.badge');
+    if (!badge) return; // heiz.php
     badge.textContent = count ? `🔥 ${count} ${count > 1 ? 'actifs' : 'actif'}` : 'Inactif';
     badge.classList.toggle('badge-none', !count);
 }
@@ -332,92 +318,49 @@ function toggleNetworkAck(btn) {
 // ==========================================
 function triggerScan() {
     const overlay = document.createElement('div');
-    overlay.style = 'display:flex; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(35,28,27,0.96); z-index:99999; flex-direction:column; justify-content:center; align-items:center; color:#f7f5f5; font-family: "Segoe UI", system-ui, sans-serif;';
-    overlay.innerHTML = `
-        <div style="font-size:4.5rem; animation:volcanicRotation 2.5s linear infinite; margin-bottom:20px; filter: drop-shadow(0 0 15px rgba(255,145,0,0.3));">⚙️</div>
-        <div style="text-align:center;">
-            <h2 style="font-size:1.2rem; font-weight:900; letter-spacing:2px; color:var(--orange); text-transform:uppercase; margin:0 0 5px 0;">SCAN COMPLET DU CUBE...</h2>
-            <p style="font-size:0.8rem; color:#bcaaa4; margin:0 0 15px 0;">Synchronisation des vannes radio EQ-3</p>
-            <div style="font-size:2.5rem; color:var(--red); font-weight:900;"><span id="scan-timer">11</span>s</div>
-        </div>
-        <style>
-            @keyframes volcanicRotation { from { transform:rotate(0deg) } to { transform:rotate(360deg) } }
-        </style>
-    `;
+    overlay.className = 'scan-overlay ember';
+    overlay.innerHTML = '<span class="phoenix" aria-hidden="true"></span><b>Scan complet du Cube…</b>';
     document.body.appendChild(overlay);
-    
-    let countdown = 11;
-    const interval = setInterval(() => { 
-        countdown--; 
-        if (countdown >= 0) {
-            const timerEl = document.getElementById('scan-timer');
-            if(timerEl) timerEl.innerText = countdown;
-        } else {
-            clearInterval(interval);
-        }
-    }, 1000);
-    
-    setTimeout(() => { 
-        window.location.href = "heiz.php?scan=1"; 
-    }, 150);
+    setTimeout(() => { window.location.href = "heiz.php?scan=1"; }, 150);
 }
 
-function setRoomTemperature(rfId, tempValue, event) {
-    const btn = event.currentTarget;
-    const originalText = btn.innerText;
-    
-    btn.innerText = "⏳";
-    btn.disabled = true;
+// Consigne choisie mais pas encore envoyée : le refresh la remplacerait par l'ancienne
+['focusin', 'change'].forEach(type => document.addEventListener(type, e => {
+    if (e.target.matches('.setpoint')) setpointEditUntil = Date.now() + 30000;
+}));
 
-    fetch(`heiz.php?ajax_cmd=1&fct=temp&id=${rfId}&temp=${tempValue}`)
-        .then(res => res.json())
-        .then(data => {
-            if (data.success) {
-                btn.innerText = "✓";
-                btn.style.background = "var(--green)";
-                setTimeout(() => {
-                    btn.innerText = originalText;
-                    btn.style.background = "";
-                    btn.disabled = false;
-                }, 1200);
-            }
-        })
-        .catch(err => {
-            btn.innerText = "❌";
-            console.error("Erreur d'envoi de consigne :", err);
-        });
+// Dépose un ordre (temp, mode) ; true si le serveur l'a accepté
+async function sendClimateOrder(control, fct, id, value) {
+    control.disabled = true;
+    control.classList.add('loading');
+    try {
+        const response = await fetch(`heiz.php?ajax_cmd=1&fct=${fct}&id=${id}&temp=${encodeURIComponent(value)}`);
+        const data = await response.json();
+        if (!data.success) throw new Error(data.message || "Erreur de communication.");
+        return true;
+    } catch (err) {
+        alert("❌ Ordre non transmis : " + err.message);
+        return false;
+    } finally {
+        control.disabled = false;
+        control.classList.remove('loading');
+    }
+}
+
+async function setRoomTemperature(id, btn) {
+    const ok = await sendClimateOrder(btn, 'temp', id, btn.parentElement.querySelector('.setpoint').value);
+    if (!ok) return;
+    setpointEditUntil = 0;
+    btn.textContent = '✓';
+    setTimeout(() => { btn.textContent = 'OK'; }, 1500);
 }
 
 function setKlimaMode(id, select) {
-    select.disabled = true;
-    fetch(`heiz.php?ajax_cmd=1&fct=mode&id=${id}&temp=${encodeURIComponent(select.value)}`)
-        .then(res => res.json())
-        .then(data => {
-            if (!data.success) throw new Error(data.message);
-        })
-        .catch(err => alert("❌ Mode non transmis : " + err.message))
-        .finally(() => { select.disabled = false; });
+    sendClimateOrder(select, 'mode', id, select.value);
 }
 
-function triggerRoomBoost(rfId, event) {
-    const btn = event.currentTarget;
-    btn.innerText = "BOOST...";
-    btn.classList.add("active");
-    btn.disabled = true;
-
-    fetch(`heiz.php?ajax_cmd=1&fct=mode&id=${rfId}&temp=BOOST`)
-        .then(res => res.json())
-        .then(data => {
-            if (data.success) {
-                console.log(`Ordre Boost enregistré pour la vanne ${rfId}`);
-            }
-        })
-        .catch(err => {
-            btn.innerText = "BOOST";
-            btn.classList.remove("active");
-            btn.disabled = false;
-            console.error("Erreur d'activation Boost :", err);
-        });
+async function triggerRoomBoost(id, btn) {
+    if (await sendClimateOrder(btn, 'mode', id, 'BOOST')) btn.textContent = 'Boost ✓';
 }
 
 // ==========================================
