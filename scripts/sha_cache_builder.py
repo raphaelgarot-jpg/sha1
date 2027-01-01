@@ -6,6 +6,7 @@ import time
 import configparser
 import subprocess
 import paho.mqtt.client as mqtt
+from sha_zabbix import fetch_pings_by_ip
 
 # --- CHEMINS LOGIQUES SHA ---
 APP_CONF = "/var/www/html/sha/config/app.conf"
@@ -23,6 +24,7 @@ if os.path.exists(APP_CONF):
     MQTT_PORT = int(config.get('MQTT', 'port', fallback='1883'))
     MQTT_USER = config.get('MQTT', 'user', fallback='').strip('"')
     MQTT_PASS = config.get('MQTT', 'password', fallback='').strip('"')
+    ZABBIX_TOKEN = config.get('zabbix', 'api_token', fallback='', raw=True).strip("\"' ")
 else:
     raise FileNotFoundError("Le fichier config/app.conf est introuvable.")
 
@@ -108,7 +110,8 @@ def update_device_cache(key, power=None, state=None, channel=None, dimmer=None, 
     clean_expired_devices()
     write_ram_cache()
 
-def discover_and_ping_pcs():
+def update_pcs_and_android():
+    """État des PC d'après le ping de Zabbix, et de la Fire TV d'après adb."""
     global cached_devices
     if not os.path.exists(HOME_CONF): return
     try:
@@ -116,16 +119,22 @@ def discover_and_ping_pcs():
     except: return
     updated = False
 
+    pc_ips = set(re.findall(r'^[^#;\n]*\bpc\|(\d{1,3}(?:\.\d{1,3}){3})', "".join(lines), re.M))
+    try:
+        pings = fetch_pings_by_ip(ZABBIX_TOKEN, pc_ips, int(time.time())) if pc_ips else {}
+    except Exception:
+        pings = None # Zabbix ne répond pas : les PC gardent leur dernier état
+
     for line in lines:
         line = line.strip()
         if not line or line.startswith("#"): continue
 
         if "pc|" in line:
             match = re.search(r'pc\|(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})', line)
-            if match:
+            if match and pings is not None:
                 ip = match.group(1)
-                is_online = os.system(f"ping -c 1 -W 0.5 {ip} > /dev/null 2>&1") == 0
-                cached_devices[ip] = {"power": 0.0, "state": "ON" if is_online else "OFF", "channels": {}, "channel_states": {}, "last_seen": int(time.time())}
+                # Absent de Zabbix : OFF, pour que le bouton d'allumage reste utilisable
+                cached_devices[ip] = {"power": 0.0, "state": "ON" if pings.get(ip) else "OFF", "channels": {}, "channel_states": {}, "last_seen": int(time.time())}
                 updated = True
 
         elif "android|" in line:
@@ -144,8 +153,6 @@ def discover_and_ping_pcs():
                     "state": state,
                     "channels": {},
                     "channel_states": {"1": state},
-                    # Présence sur le réseau, même en veille : "state" ne dit que si l'écran est allumé
-                    "reachable": os.system(f"ping -c 2 -i 0.3 -W 1 {ip} > /dev/null 2>&1") == 0,
                     "last_seen": int(time.time())
                 }
                 updated = True
@@ -344,7 +351,7 @@ def run_cache_builder():
     while True:
         now = time.time()
         if now - l_tasmota > 300: client.publish("cmnd/tasmota_solo/STATUS", "5"); l_tasmota = now
-        if now - l_pc > 15: discover_and_ping_pcs(); l_pc = now
+        if now - l_pc > 30: update_pcs_and_android(); l_pc = now
         time.sleep(1)
 
 if __name__ == "__main__": run_cache_builder()

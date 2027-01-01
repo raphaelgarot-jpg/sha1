@@ -3,8 +3,8 @@ import json
 import os
 import time
 import configparser
-import requests
 from pywebpush import webpush, WebPushException
+from sha_zabbix import zabbix_call, fetch_pings
 
 # --- CHEMINS LOGIQUES SHA ---
 APP_CONF = "/var/www/html/sha/config/app.conf"
@@ -21,14 +21,11 @@ DEFAULT_END_DELAY = 180
 OFFLINE_GRACE = 900
 
 # Appareils critiques : les hôtes de ce groupe Zabbix déclenchent une notification quand ils passent hors ligne
-ZABBIX_URL = "http://zabbix-web:8080/api_jsonrpc.php"
 CRITICAL_GROUP = "Critique"
 CRITICAL_STATE_FILE = "/var/www/html/sha/data/sha_critical_state.json"
 CRITICAL_INTERVAL = 60
 # Durée hors ligne avant de prévenir, pour ignorer les courtes coupures du Wi-Fi
 CRITICAL_DELAY = 300
-# Une mesure plus vieille ne dit plus rien de l'état actuel (même limite que router.php)
-CRITICAL_MAX_AGE = 900
 
 # 1. CHARGEMENT CONFIG
 config = configparser.ConfigParser()
@@ -159,13 +156,6 @@ def write_state(m, power, now):
     os.replace(tmp_file, m["state_file"])
 
 # 4. APPAREILS CRITIQUES (GROUPE ZABBIX)
-def zabbix_call(token, method, params):
-    res = requests.post(ZABBIX_URL, timeout=5, headers={"Authorization": f"Bearer {token}"},
-                        json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).json()
-    if "error" in res:
-        raise RuntimeError(res["error"].get("data") or res["error"].get("message"))
-    return res["result"]
-
 def fetch_critical_hosts(token, now):
     """{hostid: {name, online}} ; online = None sans mesure récente. Renvoie None si le groupe est invisible."""
     groups = zabbix_call(token, "hostgroup.get", {"output": ["name"], "filter": {"name": [CRITICAL_GROUP]},
@@ -175,12 +165,8 @@ def fetch_critical_hosts(token, now):
     hosts = {h["hostid"]: {"name": h["name"], "online": None} for h in groups[0]["hosts"] if h["status"] == "0"}
     if not hosts:
         return {}
-    # Les Echo ne répondent pas au ping : ncalexa.sh teste leur port à la place
-    items = zabbix_call(token, "item.get", {"output": ["hostid", "key_", "lastvalue", "lastclock"], "hostids": list(hosts),
-                                            "search": {"key_": ["icmpping", "ncalexa.sh"]}, "searchByAny": True})
-    for item in items:
-        if item["key_"].split("[")[0] in ("icmpping", "ncalexa.sh") and now - int(item["lastclock"]) <= CRITICAL_MAX_AGE:
-            hosts[item["hostid"]]["online"] = float(item["lastvalue"]) > 0
+    for hostid, online in fetch_pings(token, hosts, now).items():
+        hosts[hostid]["online"] = online
     return hosts
 
 def update_critical(known, hosts, now):

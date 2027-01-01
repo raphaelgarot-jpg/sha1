@@ -49,11 +49,14 @@ function refreshContainer() {
 // Passé ce délai, l'état réel reprend la main : un PC met du temps à s'éteindre ou à démarrer,
 // et certains modules ne publient leur état qu'une fois par minute.
 const EXPECTED_STATE_MS = 90000;
+// PC : il faut en plus attendre la prochaine mesure de Zabbix
+const EXPECTED_PC_STATE_MS = 180000;
 const expectedStates = new Map();
 const deviceKey = btn => btn.getAttribute('data-ip') + '|' + btn.getAttribute('data-relay');
 
 function expectDeviceState(btn, state) {
-    expectedStates.set(deviceKey(btn), { state, until: Date.now() + EXPECTED_STATE_MS });
+    const delay = btn.getAttribute('data-type') === 'pc' ? EXPECTED_PC_STATE_MS : EXPECTED_STATE_MS;
+    expectedStates.set(deviceKey(btn), { state, until: Date.now() + delay });
 }
 
 // Après chaque refresh : le HTML reçu peut encore contenir l'ancien état

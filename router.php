@@ -31,7 +31,10 @@ foreach ($devices as $d) {
     $d['acked'] = $acks[network_ack_key($d)] ?? null;
     if (!$own_ips) $groups[$d['acked'] ? 'acked' : $d['status']][] = $d;
 }
-$critical_icon = ' <i title="Appareil critique : notification s\'il passe hors ligne">⚡</i>';
+$critical_icon = '<i title="Appareil critique : notification s\'il passe hors ligne">⚡</i> ';
+// Si Zabbix ne répond pas, tous les appareils sembleraient en manquer
+$not_in_zabbix = fn($d) => !$network['zabbix']['error'] && empty($d['zabbix'])
+    ? '<span class="chip chip-warn" title="Aucun hôte actif avec cette adresse IP dans Zabbix : ni ping, ni alerte">Pas dans Zabbix</span>' : '';
 $group_info = [
     'offline' => ['title' => 'Hors ligne',     'card' => ' card-bad',   'counter' => $groups['offline'] ? ' counter-bad' : ''],
     'online'  => ['title' => 'En ligne',       'card' => '',            'counter' => ' counter-good'],
@@ -71,7 +74,7 @@ $group_info = [
             $gauges = ['Charge' => [$load, 100], 'Mémoire' => [$sys['memory'] ?? null, 85]]; // valeur et seuil d'alerte, en %
         ?>
         <section class="card router-card<?= $router['reachable'] ? '' : ' card-bad' ?>">
-            <div class="card-head"><span class="icon-tile" aria-hidden="true"><span>📡</span></span><h2><?= htmlspecialchars(($names_by_ip[$ip] ?? '') ?: 'Routeur') ?><?= !empty($zabbix['critical']) ? $critical_icon : '' ?></h2><span class="dot dot-<?= $router['reachable'] ? 'online' : 'offline' ?>" role="img" aria-label="<?= $router['reachable'] ? 'En ligne' : 'Hors ligne' ?>"></span></div>
+            <div class="card-head"><span class="icon-tile" aria-hidden="true"><span>📡</span></span><h2><?= !empty($zabbix['critical']) ? $critical_icon : '' ?><?= htmlspecialchars(($names_by_ip[$ip] ?? '') ?: 'Routeur') ?></h2><span class="dot dot-<?= $router['reachable'] ? 'online' : 'offline' ?>" role="img" aria-label="<?= $router['reachable'] ? 'En ligne' : 'Hors ligne' ?>"></span></div>
             <div class="router-body">
                 <div class="entry-sub"><?= htmlspecialchars(implode(' · ', array_filter([$ip, $router_devices[$ip]['mac'] ?? '']))) ?></div>
                 <?php if (!empty($sys['model'])): ?><div class="entry-sub"><?= htmlspecialchars($sys['model'] . ' · OpenWrt ' . $sys['version']) ?></div><?php endif; ?>
@@ -85,6 +88,7 @@ $group_info = [
                         <span class="chip<?= $uptime !== null && $uptime < 86400 ? ' chip-warn' : '' ?>" title="<?= $uptime === null ? 'Droit system.info à ajouter au compte sur ce routeur' : 'Depuis le dernier redémarrage' ?>"><i>🔄</i> Allumé depuis <?= $uptime === null ? '--' : format_duration($uptime) ?></span>
                         <span class="chip"><i>📶</i> <?= count($router['wifi']) ?> en Wi-Fi</span>
                     <?php endif; ?>
+                    <?= $not_in_zabbix($router_devices[$ip] ?? []) ?>
                     <?php if (($zabbix['ms'] ?? null) !== null): ?><span class="chip" title="Temps de réponse"><i>⏱️</i> <?= $zabbix['ms'] ?> ms</span><?php endif; ?>
                 </div>
                 <?php if ($router['login']): foreach ($gauges as $gauge_name => [$value, $limit]): ?>
@@ -108,9 +112,10 @@ $group_info = [
             <?php foreach ($list as $d): ?>
             <li class="entry">
                 <div class="entry-main">
-                    <div class="entry-name"><?= htmlspecialchars($d['name'] ?: ($d['label'] ?: 'Appareil sans nom')) ?><?= !empty($d['zabbix']['critical']) ? $critical_icon : '' ?></div>
+                    <div class="entry-name"><?= !empty($d['zabbix']['critical']) ? $critical_icon : '' ?><?= htmlspecialchars($d['name'] ?: ($d['label'] ?: 'Appareil sans nom')) ?></div>
                     <?php if ($d['label'] && $d['name']): ?><div class="entry-label"><?= htmlspecialchars($d['label']) ?></div><?php endif; ?>
                     <div class="entry-sub"><?= htmlspecialchars(implode(' · ', array_filter([implode(', ', $d['ips']), $d['mac']]))) ?></div>
+                    <?= $not_in_zabbix($d) ?>
                     <?php if ($d['acked']): ?><div class="entry-sub">Acquitté le <?= date('d/m à H:i', $d['acked']) ?></div><?php endif; ?>
                     <?php foreach ($d['status'] === 'offline' ? [] : ($d['zabbix']['alerts'] ?? []) as $alert): // hors ligne : l'alerte répéterait le statut ?>
                         <div class="entry-alert">⚠️ <?= htmlspecialchars($alert) ?></div>

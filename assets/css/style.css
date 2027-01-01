@@ -1164,6 +1164,7 @@ body {
 .entry-name { font-weight: 600; overflow-wrap: anywhere; }
 .entry-label { color: var(--gold); font-size: 13px; }
 .entry-sub { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.entry-main .chip { margin: 4px 0; }
 .entry-alert { color: #ff9a63; font-size: 12px; font-weight: 600; }
 .entry-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 45%; text-align: right; }
 
