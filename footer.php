@@ -17,9 +17,9 @@ if (file_exists($version_path)) {
         </div>
         
         <div class="footer-right">
-            <span>⚙️ <?php echo $display_version; ?></span>
-            <span title="Temps de génération de la page par le serveur">⚡ <?php echo round((microtime(true) - $_SERVER['REQUEST_TIME_FLOAT']) * 1000); ?> ms</span>
-            <span title="Heure de chargement">🕐 <?php echo date('H:i'); ?></span>
+            <span><i aria-hidden="true">⚙️</i> <?php echo $display_version; ?></span>
+            <span title="Temps de génération de la page par le serveur"><i aria-hidden="true">⚡</i> <?php echo round((microtime(true) - $_SERVER['REQUEST_TIME_FLOAT']) * 1000); ?> ms</span>
+            <span title="Heure de chargement"><i aria-hidden="true">🕐</i> <?php echo date('H:i'); ?></span>
         </div>
     </div>
 </footer>

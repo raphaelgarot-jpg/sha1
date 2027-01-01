@@ -296,6 +296,7 @@ body {
 .footer-left { display: flex; align-items: center; gap: 7px; }
 .footer-left .phoenix { width: 22px; height: 19px; filter: drop-shadow(0 0 4px rgba(255, 100, 20, .6)); }
 .footer-right { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.footer-right i { display: inline-block; font-style: normal; filter: var(--tint); }
 
 /* --- RESPONSIVE DE BASE --- */
 @media (max-width: 1000px) { 
